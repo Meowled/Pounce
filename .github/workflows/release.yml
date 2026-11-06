@@ -1,6 +1,6 @@
 name: Release
 
-# Push a tag that matches app/Cargo.toml's version (v1.0.0 for 1.0.0) to publish Pounce Setup.exe.
+# Push a tag that matches app/Cargo.toml's version (v1.0.0 for 1.0.0) to publish Pounce.Setup.exe.
 on:
   push:
     tags: ["v*"]
@@ -29,9 +29,9 @@ jobs:
         run: |
           cargo build --release --manifest-path app/Cargo.toml
           New-Item -ItemType Directory -Force dist | Out-Null
-          Copy-Item app/target/release/pounce.exe "dist/Pounce Setup.exe"
-          $h = (Get-FileHash "dist/Pounce Setup.exe" -Algorithm SHA256).Hash.ToLower()
-          "$h  Pounce Setup.exe" | Out-File -Encoding ascii dist/SHA256SUMS.txt
+          Copy-Item app/target/release/pounce.exe dist/Pounce.Setup.exe
+          $h = (Get-FileHash dist/Pounce.Setup.exe -Algorithm SHA256).Hash.ToLower()
+          "$h  Pounce.Setup.exe" | Out-File -Encoding ascii dist/SHA256SUMS.txt
           "SHA256=$h" >> $env:GITHUB_ENV
       # Code signing goes here once there's a certificate (SignPath for open source, or Azure Trusted Signing).
       # Credentials come from repository secrets or OIDC, never from files in the repo.
@@ -40,5 +40,5 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          $notes = "Download **Pounce Setup.exe**, run it and press Install (no admin needed).`n`nSHA-256: ``$env:SHA256``"
-          gh release create "${{ github.ref_name }}" "dist/Pounce Setup.exe" dist/SHA256SUMS.txt --title "Pounce ${{ github.ref_name }}" --notes "$notes" --generate-notes
+          $notes = "Download **Pounce.Setup.exe**, run it and press Install (no admin needed).`n`nSHA-256: ``$env:SHA256``"
+          gh release create "${{ github.ref_name }}" dist/Pounce.Setup.exe dist/SHA256SUMS.txt --title "Pounce ${{ github.ref_name }}" --notes "$notes" --generate-notes

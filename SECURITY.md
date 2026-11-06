@@ -13,7 +13,7 @@ You'll get a reply within a week. Once a fix ships, you're credited in the relea
 
 ## Supported versions
 
-Only the latest release gets fixes. The app has no auto-update, so update by running the newest `Pounce Setup.exe`.
+Only the latest release gets fixes. The app has no auto-update, so update by running the newest `Pounce.Setup.exe`.
 
 ## What Pounce does and doesn't do
 

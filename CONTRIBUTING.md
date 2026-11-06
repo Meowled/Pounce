@@ -55,6 +55,7 @@ The engine's tests record the screen and microphone, so run them yourself on an 
 
 ## Releasing (maintainers)
 
-1. Bump `version` in `app/Cargo.toml`, `core/Cargo.toml` and `engine/Cargo.toml`, then merge.
-2. Tag `vX.Y.Z` on `main` and push the tag. The Release workflow tests, builds and publishes `Pounce Setup.exe` with
+1. Bump `version` in `app/Cargo.toml`, `core/Cargo.toml` and `engine/Cargo.toml`, and in the README's download
+   badge (`badge/download-vX.Y.Z`), then merge.
+2. Tag `vX.Y.Z` on `main` and push the tag. The Release workflow tests, builds and publishes `Pounce.Setup.exe` with
    its SHA-256.

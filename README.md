@@ -10,12 +10,12 @@ Press a shortcut, drag a region or click a window, and it's on your clipboard, r
 Mark it up, blur what's private, or record it, all from one small, fast native app.
 
 [![CI](https://github.com/Meowled/Pounce/actions/workflows/ci.yml/badge.svg)](https://github.com/Meowled/Pounce/actions/workflows/ci.yml)
-[![Latest release](https://img.shields.io/github/v/release/Meowled/Pounce?label=download&color=e5484d)](https://github.com/Meowled/Pounce/releases/latest)
+[![Download v1.0.0](https://img.shields.io/badge/download-v1.0.0-e5484d)](https://github.com/Meowled/Pounce/releases/latest)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 ![Windows 10 2004+ and 11](https://img.shields.io/badge/Windows-10%202004%2B%20%7C%2011-0078d4)
 ![Written in Rust](https://img.shields.io/badge/written%20in-Rust-b7410e)
 
-[**Download**](https://github.com/Meowled/Pounce/releases/latest) ·
+[**Download**](https://github.com/Meowled/Pounce/releases/latest/download/Pounce.Setup.exe) ·
 [Features](#features) ·
 [Shortcuts](#shortcuts) ·
 [Privacy](#privacy) ·
@@ -99,13 +99,14 @@ Mark it up, blur what's private, or record it, all from one small, fast native a
 
 ## Install
 
-1. Download **`Pounce Setup.exe`** from the [latest release](https://github.com/Meowled/Pounce/releases/latest).
+1. Download **[`Pounce.Setup.exe`](https://github.com/Meowled/Pounce/releases/latest/download/Pounce.Setup.exe)**. The link always gets the newest version. Its SHA-256 is on the
+   [release page](https://github.com/Meowled/Pounce/releases/latest).
 2. Run it and press **Install**. No admin rights are needed. Pounce installs for you alone, in `%LOCALAPPDATA%\Programs\Pounce`.
 3. Pick your shortcuts:
    - **Start Menu:** on by default
    - **Desktop shortcut:** off by default
 
-To update, run a newer `Pounce Setup.exe` and press **Update**. To uninstall, run it again and press **Uninstall**. Your captures and settings stay.
+To update, run a newer `Pounce.Setup.exe` and press **Update**. To uninstall, run it again and press **Uninstall**. Your captures and settings stay.
 
 > [!NOTE]
 > Releases may not be code-signed yet. If Windows SmartScreen says "Windows protected your PC", choose **More info → Run anyway**. Every release lists its SHA-256 so you can check the download.
