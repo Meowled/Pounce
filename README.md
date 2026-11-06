@@ -176,7 +176,6 @@ with C++** is ticked. It includes the MSVC build tools and the Windows SDK.
 git clone https://github.com/Meowled/Pounce
 cd Pounce
 cargo build --release --manifest-path app/Cargo.toml   # -> app/target/release/pounce.exe
-./publish.ps1                                           # release build + self-test -> publish/Pounce Setup.exe
 ```
 
 The first build downloads the dependencies and takes a few minutes. Later builds are much faster.
@@ -189,7 +188,6 @@ The first build downloads the dependencies and takes a few minutes. Later builds
 | ``linker `link.exe` not found`` | The C++ build tools are missing. In the Visual Studio Installer, add **Desktop development with C++**. |
 | `rc.exe not found: building without the icon` | The Windows SDK is missing. It comes with **Desktop development with C++**. The app still builds, just without its icon. |
 | `rustc 1.xx is not supported by the following packages`, or an error about `edition2024` | Your Rust is older than 1.95. Run `rustup update`. |
-| `running scripts is disabled on this system` | PowerShell blocks local scripts by default. Allow them for your account once: `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`. |
 
 A build run from its `target` folder is a **dev build**:
 - it uses separate settings
