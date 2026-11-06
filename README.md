@@ -24,7 +24,7 @@ Mark it up, blur what's private, or record it, all from one small, fast native a
 
 <br>
 
-<img src="docs/images/editor.png" width="860" alt="The Pounce editor: a capture with a box, an arrow and numbered steps on it">
+<img src="docs/images/editor.png" width="410" alt="A capture marked up in Pounce: a box, an arrow and numbered steps">
 
 </div>
 
