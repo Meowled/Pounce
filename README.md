@@ -147,7 +147,30 @@ Text recognition for Smart Redact and Copy Text uses Windows' built-in OCR, whic
 
 ## Building from source
 
-You need Windows 10 2004+ or Windows 11 (x64) and [Rust](https://rustup.rs) (stable, edition 2024).
+You need Windows 10 2004+ or Windows 11 (x64).
+
+### Set up a new PC
+
+Do this once per PC. Rust on Windows also needs Microsoft's C++ build tools and the Windows SDK to link the exe.
+
+1. **Install Rust.** Download and run `rustup-init.exe` from [rustup.rs](https://rustup.rs).
+   - If it says Visual Studio is missing, choose **1) Quick install via the Visual Studio Community installer**.
+     Let the Visual Studio Installer finish, then return to the Rust window.
+   - Accept the default Rust install (option **1**).
+2. **Install Git:** `winget install --id Git.Git -e`. Or skip Git: on GitHub, choose **Code > Download ZIP** and unzip
+   it.
+3. **Close PowerShell and open a new window.** Windows only gives new windows the updated `PATH`, so the window you
+   installed from can't find `cargo` yet. Then check that both commands print a version:
+
+```powershell
+cargo --version   # 1.95 or newer (egui needs it)
+git --version
+```
+
+Already have Visual Studio? Open the Visual Studio Installer, choose **Modify** and make sure **Desktop development
+with C++** is ticked. It includes the MSVC build tools and the Windows SDK.
+
+### Build
 
 ```powershell
 git clone https://github.com/Meowled/Pounce
@@ -155,6 +178,18 @@ cd Pounce
 cargo build --release --manifest-path app/Cargo.toml   # -> app/target/release/pounce.exe
 ./publish.ps1                                           # release build + self-test -> publish/Pounce Setup.exe
 ```
+
+The first build downloads the dependencies and takes a few minutes. Later builds are much faster.
+
+### If the build fails
+
+| You see | Fix |
+|---|---|
+| `cargo : The term 'cargo' is not recognized` | Rust isn't installed, or this PowerShell window was open before you installed it. Do step 1 above, then open a new window. |
+| ``linker `link.exe` not found`` | The C++ build tools are missing. In the Visual Studio Installer, add **Desktop development with C++**. |
+| `rc.exe not found: building without the icon` | The Windows SDK is missing. It comes with **Desktop development with C++**. The app still builds, just without its icon. |
+| `rustc 1.xx is not supported by the following packages`, or an error about `edition2024` | Your Rust is older than 1.95. Run `rustup update`. |
+| `running scripts is disabled on this system` | PowerShell blocks local scripts by default. Allow them for your account once: `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`. |
 
 A build run from its `target` folder is a **dev build**:
 - it uses separate settings

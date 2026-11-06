@@ -10,7 +10,8 @@ Thanks for helping. Bug reports, ideas and pull requests are all welcome.
 
 ## Building and testing
 
-You need Windows 10 2004+ or 11 and stable Rust. Each folder is its own crate, with no workspace:
+You need Windows 10 2004+ or 11, stable Rust and the Visual Studio C++ build tools. On a new PC, follow
+[Set up a new PC](README.md#set-up-a-new-pc) first. Each folder is its own crate, with no workspace:
 
 ```powershell
 cargo test --release --manifest-path core/Cargo.toml
