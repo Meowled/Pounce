@@ -7,7 +7,9 @@
 **Screenshots, GIFs and videos for Windows, straight to your clipboard.**
 
 Press a shortcut, drag a region or click a window, and it's on your clipboard, ready to paste.
-Mark it up, blur what's private, or record it, all from one small, fast native app.
+Mark it up, black out what's private, or record it, all from one small, fast native app.
+
+*Purr-fect captures with no strings attached. Not even yarn.*
 
 [![CI](https://github.com/Meowled/Pounce/actions/workflows/ci.yml/badge.svg)](https://github.com/Meowled/Pounce/actions/workflows/ci.yml)
 [![Download v1.0.0](https://img.shields.io/badge/download-v1.0.0-e5484d)](https://github.com/Meowled/Pounce/releases/latest)
@@ -30,31 +32,33 @@ Mark it up, blur what's private, or record it, all from one small, fast native a
 
 ## Why Pounce
 
-- **Fast.** The capture overlay is up in a few milliseconds. It's GPU-drawn and kept warm, so the shortcut never makes you wait.
-- **One small file.** A single 13 MB executable with no runtime to install and no admin rights needed.
-- **Private by default.** No account, no cloud and no telemetry. Pounce never connects to the internet. Your captures stay on your PC.
-- **Out of your way.** It lives in the tray and a small paw in the corner. It hides itself from your own screenshots and screen shares.
+- **Fast.** Cat-like reflexes: the capture overlay is ready in about 9 ms across three monitors (measured with the [`bench`](#tests) tool). It's GPU-drawn and kept warm, like any cat's favorite spot, so the shortcut never makes you wait.
+- **One small file.** If it fits, it ships: a single 13 MB executable with no runtime to install and no admin rights needed.
+- **Private by default.** No account, no cloud and no telemetry. Pounce never connects to the internet, so your captures stay on your PC and the cat stays in the bag.
+- **Out of your way.** It naps in the tray, with a small paw in the corner. Like any cat, it disappears when the camera comes out: it hides itself from your own screenshots and screen shares.
 
 ## Features
 
-### Capture
+Here's the whole litter.
+
+### Capture: stalk, then strike
 
 - **Region, window or screen.** Drag an area, click a window to capture just that window (even when something covers it), or capture a whole monitor.
-- **Works across monitors.** Mixed DPI, rotated screens and USB docks are handled.
-- **3-second delay** for capturing open menus and tooltips.
-- **Color picker:** press <kbd>C</kbd> during a capture to copy the color under the cursor as hex (<code>#12AB34</code>).
-- **After every capture,** choose any mix of:
+- **Works across monitors.** Mixed DPI, rotated screens and USB docks are handled. It always lands on its feet.
+- **3-second delay** for capturing open menus and tooltips. A good hunter waits.
+- **Color picker:** press <kbd>C</kbd> during a capture to copy the color under the cursor as hex (<code>#12AB34</code>). Any coat, any shade.
+- **After every capture,** decide where the catch goes. Choose any mix of:
   - copy it
   - open it in the editor
   - save it to a folder
   - open it in another app
   - print it
 
-### Edit
+### Edit: a little grooming
 
-- **Annotate:** arrows, boxes, highlights, text callouts and numbered steps, in five colors.
-- **Fix:** pixelate, crop, and **Cut Out** (remove a strip and join the two sides).
-- **Smart Redact.** Pounce reads the text in your capture (Windows' own on-device OCR) and blacks out what you pick:
+- **Annotate:** arrows, boxes, highlights, text callouts and numbered steps, in five colors. Yes, of course it has boxes.
+- **Fix:** pixelate, crop, and **Cut Out** (remove a strip and join the two sides). Claw back the wasted space.
+- **Smart Redact.** Pounce reads the text in your capture (Windows' own on-device OCR) and blacks out what you pick, like a black cat sitting right on the thing you were reading:
   - emails
   - phone numbers
   - addresses
@@ -64,10 +68,12 @@ Mark it up, blur what's private, or record it, all from one small, fast native a
   - IP addresses
   - keys and tokens
   - every number
-- **Copy Text** turns the words in an image into text you can paste.
-- **Pin** floats a capture above every window, for reference while you work.
 
-### Record
+  Give the result a quick look before you share it. OCR can miss a spot, and so can the best mouser.
+- **Copy Text** turns the words in an image into text you can paste. No retyping, no mousing around.
+- **Pin** floats a capture above every window, for reference while you work. Like a cat on top of the fridge, it sits above everything and watches.
+
+### Record: catch it in the act
 
 <table>
   <tr>
@@ -75,14 +81,14 @@ Mark it up, blur what's private, or record it, all from one small, fast native a
     <td width="50%"><img src="docs/images/video.png" alt="The video editor: preview, Look and Cursor options, timeline with zoom and audio tracks"></td>
   </tr>
   <tr>
-    <td><b>GIFs</b>: trim, then choose the frame rate and width. The estimated file size updates as you go.</td>
-    <td><b>Videos</b>: H.264 MP4 with your mic. Split, speed up, delete parts, and add zooms by hand or with <b>Auto-zoom</b>, which follows your clicks.</td>
+    <td><b>GIFs</b>: trim from whiskers to tail, then choose the frame rate and width. The estimated file size updates as you go.</td>
+    <td><b>Videos</b>: H.264 MP4 with your mic. Split, speed up, delete parts, and add zooms by hand or with <b>Auto-zoom</b>, which follows your clicks the way a cat follows a laser pointer.</td>
   </tr>
 </table>
 
-- **Record an area or one window.** Window recording follows the window as it moves.
-- **Background and cursor:** a gradient or solid backdrop, a smoothed cursor and click ripples.
-- **Export or copy:** save an MP4 or GIF, or copy the file straight to the clipboard to paste into chat.
+- **Record an area or one window.** Window recording stalks the window as it moves.
+- **Background and cursor:** a gradient or solid backdrop, a purr-fectly smoothed cursor and click ripples.
+- **Export or copy:** save an MP4 or GIF, or copy the file straight to the clipboard and drop it in chat, like a mouse on the doorstep.
 
 ### Stay out of the way
 
@@ -92,12 +98,14 @@ Mark it up, blur what's private, or record it, all from one small, fast native a
     <td width="50%"><img src="docs/images/preferences.png" alt="Preferences: shortcuts, after every capture, capture options"></td>
   </tr>
   <tr>
-    <td><b>The capture panel</b> tucks into the bottom-right corner and opens when you hover it. Turn it off, or turn off its box so only the red button shows.</td>
-    <td><b>Preferences</b>: every shortcut can be changed, and every option is one click.</td>
+    <td><b>The capture panel</b> curls up in the bottom-right corner and opens when you hover it. Turn it off, or turn off its box so only the red button shows. It's a rare cat that gives up a box.</td>
+    <td><b>Preferences</b>: every shortcut can be changed, and every option is one click. Unlike a real cat, it does what you tell it.</td>
   </tr>
 </table>
 
 ## Install
+
+Takes less time than a cat deciding whether it wants to go outside.
 
 1. Download **[`Pounce.Setup.exe`](https://github.com/Meowled/Pounce/releases/latest/download/Pounce.Setup.exe)**. The link always gets the newest version. Its SHA-256 is on the
    [release page](https://github.com/Meowled/Pounce/releases/latest).
@@ -106,14 +114,16 @@ Mark it up, blur what's private, or record it, all from one small, fast native a
    - **Start Menu:** on by default
    - **Desktop shortcut:** off by default
 
-To update, run a newer `Pounce.Setup.exe` and press **Update**. To uninstall, run it again and press **Uninstall**. Your captures and settings stay.
+To update, run a newer `Pounce.Setup.exe` and press **Update**. Call it the next of its nine lives. To uninstall, run it again and press **Uninstall**. Your captures and settings stay.
 
 > [!NOTE]
-> Releases may not be code-signed yet. If Windows SmartScreen says "Windows protected your PC", choose **More info → Run anyway**. Every release lists its SHA-256 so you can check the download.
+> Releases aren't code-signed yet. If Windows SmartScreen says "Windows protected your PC", choose **More info → Run anyway**. Every release lists its SHA-256 so you can check the download.
 
 <p align="center"><img src="docs/images/setup.png" width="420" alt="Pounce Setup: shortcuts, Start Menu and desktop switches, Install"></p>
 
 ## Shortcuts
+
+Muscle memory for your paws.
 
 | Action | Default | |
 |---|---|---|
@@ -134,7 +144,7 @@ The tray icon does the same things: left-click to capture, right-click for every
 
 ## Privacy
 
-Pounce has no network code. It never uploads, phones home or checks for updates by itself.
+Pounce is an indoor cat: it has no network code. It never uploads, phones home or checks for updates by itself.
 
 | What | Where | Kept |
 |---|---|---|
@@ -148,7 +158,7 @@ Text recognition for Smart Redact and Copy Text uses Windows' built-in OCR, whic
 
 ## Building from source
 
-You need Windows 10 2004+ or Windows 11 (x64).
+Easier than herding cats. You need Windows 10 2004+ or Windows 11 (x64).
 
 ### Set up a new PC
 
@@ -183,6 +193,8 @@ The first build downloads the dependencies and takes a few minutes. Later builds
 
 ### If the build fails
 
+Hairballs happen.
+
 | You see | Fix |
 |---|---|
 | `cargo : The term 'cargo' is not recognized` | Rust isn't installed, or this PowerShell window was open before you installed it. Do step 1 above, then open a new window. |
@@ -199,6 +211,8 @@ So it can run beside an installed copy.
 
 ### Tests
 
+Regular vet visits keep it healthy:
+
 ```powershell
 cargo test --release --manifest-path core/Cargo.toml   # logic, no OS code
 cargo test --release --manifest-path app/Cargo.toml    # UI tests (egui_kittest), no GPU needed
@@ -208,11 +222,17 @@ app/target/release/pounce.exe --selftest               # end to end on a real de
 The engine's tests record your screen and microphone for a moment. Run them on an unlocked desktop:
 `cargo test --release --manifest-path engine/Cargo.toml --lib -- --test-threads=1`.
 
-The screenshots in this README come from the real UI code. To regenerate them:
+To time the capture path on your own monitors (nothing is saved, and the overlay windows aren't shown):
+`cargo run --release --manifest-path engine/Cargo.toml --bin bench`.
+
+Most screenshots in this README come from the real UI code. `editor.png` and `panel.png` were captured by hand, and
+regenerating overwrites them. To regenerate:
 `cargo test --release --manifest-path app/Cargo.toml -- --ignored readme_shot`
 (run the `readme_shot_x` and `readme_shot_y` tests last).
 
 ### How it's built
+
+Three crates, one cat.
 
 | Crate | What it does |
 |---|---|
@@ -220,16 +240,16 @@ The screenshots in this README come from the real UI code. To regenerate them:
 | [`engine/`](engine) | GPU screen capture and overlay (DXGI, Direct2D), recording (Media Foundation H.264/AAC), export, preview player |
 | [`app/`](app) | The tray app: [egui](https://github.com/emilk/egui) windows on [wgpu](https://wgpu.rs) (DirectX 12). Windows-specific parts live in `app/src/platform/windows`. |
 
-Dependencies are deliberately few and well known: egui and eframe, wgpu, Microsoft's [`windows`](https://github.com/microsoft/windows-rs) crates, `regex`, `serde_json` and `png`.
+Direct dependencies are deliberately few and well known: egui and eframe, wgpu, Microsoft's [`windows`](https://github.com/microsoft/windows-rs) crates, `regex`, `serde_json` and `png`. No strays.
 
 ## Roadmap
 
 - [ ] Code-signed releases
-- [ ] Opt-in update check (off by default, so Pounce stays offline)
-- [ ] Linux (Arch first): `core` is ready; the platform layer is next
+- [ ] Opt-in update check (off by default, so Pounce stays an indoor cat)
+- [ ] Linux, with Arch first, because cats know a good arch: `core` is ready; the platform layer is next
 
-Ideas and bug reports are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md).
+Ideas are welcome, and bug reports doubly so. Cats love chasing bugs. See [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## License
 
-[MIT](LICENSE). Third-party notices are in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
+[MIT](LICENSE): free to a good home. Third-party notices are in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
