@@ -1,0 +1,6 @@
+/publish/
+/engine/target/
+/core/target/
+/app/target/
+/spike/
+/*.zip

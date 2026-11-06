@@ -1,0 +1,36 @@
+[package]
+name = "pounce"
+version = "1.0.0"
+edition = "2024"
+description = "Pounce: screenshots, GIFs and videos (Rust app)"
+publish = false
+build = "build.rs"
+
+[[bin]]
+name = "pounce"
+path = "src/main.rs"
+
+[dependencies]
+pounce_core = { package = "pounce-core", path = "../core" }
+pounce_engine = { path = "../engine" }
+# egui on wgpu with DirectX 12 only (stage 0 results); a Linux build would turn on Vulkan instead
+eframe = { version = "=0.37.0", default-features = false, features = ["default_fonts", "accesskit", "clipboard", "wgpu_no_default_features"] }
+egui-wgpu = { version = "=0.37.0", default-features = false, features = ["winit"] }
+wgpu = { version = "=30.0.1", default-features = false, features = ["std", "parking_lot", "dx12", "wgsl"] }
+windows = { version = "=0.62.2", features = ["Win32_Foundation", "Win32_UI_WindowsAndMessaging", "Win32_UI_Shell", "Win32_UI_Input_KeyboardAndMouse", "Win32_System_LibraryLoader", "Win32_Graphics_Gdi", "Win32_System_Threading", "Win32_System_DataExchange", "Win32_System_Memory", "Win32_System_Ole", "Win32_Storage_FileSystem", "Win32_System_Console", "Win32_Graphics_Dwm", "Win32_UI_Controls_Dialogs", "Win32_Storage_Xps", "Win32_System_SystemInformation", "Win32_UI_HiDpi", "Win32_Security", "Win32_System_Com", "Win32_Graphics_Direct2D", "Win32_Graphics_Direct2D_Common", "Win32_Graphics_DirectWrite", "Win32_Graphics_Imaging", "Win32_Graphics_Dxgi_Common", "Win32_UI_Shell_Common", "Media_Ocr", "Graphics_Imaging", "Storage_Streams", "Foundation", "Foundation_Collections", "Globalization"] }
+windows-numerics = "=0.3.1"
+
+[dev-dependencies]
+egui_kittest = { version = "=0.37.0", features = ["wgpu"] } # wgpu: renders the README screenshots (image, pollster already in the tree)
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+strip = true
+
+[lints.clippy]
+# judgment calls kept on purpose: Win32 and draw calls take many plain arguments; index loops over channels read clearer
+too_many_arguments = "allow"
+needless_range_loop = "allow"
+type_complexity = "allow"

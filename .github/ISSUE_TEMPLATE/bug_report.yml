@@ -1,0 +1,43 @@
+name: Bug report
+description: Something in Pounce doesn't work as it should
+labels: [bug]
+body:
+  - type: input
+    id: version
+    attributes:
+      label: Pounce version
+      description: Bottom-left of Preferences, for example "Pounce 1.0.0"
+    validations:
+      required: true
+  - type: input
+    id: windows
+    attributes:
+      label: Windows version
+      description: Win+R, `winver`
+      placeholder: Windows 11 24H2
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Press Ctrl+Shift+S
+        2. ...
+  - type: textarea
+    id: setup
+    attributes:
+      label: Displays
+      description: Number of monitors, their scaling (100%, 150%...), docks or DisplayLink, rotated screens
+  - type: textarea
+    id: log
+    attributes:
+      label: Error log
+      description: The end of `%LOCALAPPDATA%\Pounce\error.log`, if it has anything. Check it for anything private first.
+      render: text

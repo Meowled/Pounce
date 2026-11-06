@@ -1,0 +1,16 @@
+version: 2
+updates:
+  # crates are pinned with `=`, so these PRs are how they move; CI runs the tests on each
+  - package-ecosystem: cargo
+    directories: ["/core", "/engine", "/app"]
+    schedule:
+      interval: weekly
+    groups:
+      egui:
+        patterns: ["egui*", "eframe", "epaint*", "emath", "ecolor"]
+      windows:
+        patterns: ["windows*"]
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly

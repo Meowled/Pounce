@@ -1,0 +1,19 @@
+//! Windows implementations of the platform functions.
+pub mod hotkeys;
+pub mod instance;
+pub mod shell;
+pub mod time;
+pub mod clipboard;
+pub mod window;
+pub mod shellexec;
+pub mod effects;
+pub mod print;
+pub mod folders;
+pub mod com;
+pub mod bake;
+pub mod ocr;
+pub mod wic;
+pub mod record;
+pub mod pick;
+pub mod install;
+pub mod border;

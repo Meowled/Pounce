@@ -1,0 +1,27 @@
+name: Dependencies
+
+on:
+  pull_request:
+    paths: ["**/Cargo.toml", "**/Cargo.lock", "deny.toml"]
+  schedule:
+    - cron: "0 6 * * 1" # Mondays: new advisories land against old locks too
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  cargo-deny:
+    name: cargo-deny (${{ matrix.crate }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        crate: [core, engine, app]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: EmbarkStudios/cargo-deny-action@3c6349835b2b7b196a839186cb8b78e02f7b5f25 # v2.1.1
+        with:
+          manifest-path: ${{ matrix.crate }}/Cargo.toml
+          command: check
+          command-arguments: --config deny.toml advisories licenses bans sources

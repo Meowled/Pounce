@@ -1,0 +1,15 @@
+name: Feature request
+description: An idea for Pounce
+labels: [enhancement]
+body:
+  - type: textarea
+    id: moment
+    attributes:
+      label: When would you use it?
+      description: The moment you wished Pounce did this
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would it do?

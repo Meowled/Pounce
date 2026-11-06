@@ -1,0 +1,64 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  windows:
+    name: Windows (test, lint, build)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Rust stable
+        run: rustup toolchain install stable --profile minimal --component clippy && rustup default stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: |
+            core -> target
+            engine -> target
+            app -> target
+      - name: Clippy
+        run: |
+          cargo clippy --release --all-targets --manifest-path core/Cargo.toml -- -D warnings
+          cargo clippy --release --all-targets --manifest-path engine/Cargo.toml -- -D warnings
+          cargo clippy --release --all-targets --manifest-path app/Cargo.toml -- -D warnings
+      - name: Test core
+        run: cargo test --release --manifest-path core/Cargo.toml
+      - name: Test app
+        run: cargo test --release --manifest-path app/Cargo.toml
+      # The engine's tests record the screen and microphone, and --selftest drives a real desktop: neither runs on a
+      # hosted runner. Building them still catches compile errors.
+      - name: Build engine tests
+        run: cargo test --release --manifest-path engine/Cargo.toml --lib --no-run
+      - name: Build Pounce Setup.exe
+        run: cargo build --release --manifest-path app/Cargo.toml
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: pounce-setup-${{ github.sha }}
+          path: app/target/release/pounce.exe
+          retention-days: 14
+
+  linux-core:
+    name: Linux (core stays OS-free)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Rust stable
+        run: rustup toolchain install stable --profile minimal && rustup default stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: core -> target
+      - name: Check core
+        run: cargo check --all-targets --manifest-path core/Cargo.toml

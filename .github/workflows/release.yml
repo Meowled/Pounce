@@ -1,0 +1,44 @@
+name: Release
+
+# Push a tag that matches app/Cargo.toml's version (v1.0.0 for 1.0.0) to publish Pounce Setup.exe.
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write # create the release
+
+jobs:
+  release:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Rust stable
+        run: rustup toolchain install stable --profile minimal && rustup default stable
+      - name: Tag matches the app version
+        shell: pwsh
+        run: |
+          $v = (Select-String -Path app/Cargo.toml -Pattern '^version = "(.+)"').Matches[0].Groups[1].Value
+          if ("v$v" -ne "${{ github.ref_name }}") { throw "tag ${{ github.ref_name }} but app/Cargo.toml says $v" }
+      - name: Test
+        run: |
+          cargo test --release --manifest-path core/Cargo.toml
+          cargo test --release --manifest-path app/Cargo.toml
+      - name: Build
+        shell: pwsh
+        run: |
+          cargo build --release --manifest-path app/Cargo.toml
+          New-Item -ItemType Directory -Force dist | Out-Null
+          Copy-Item app/target/release/pounce.exe "dist/Pounce Setup.exe"
+          $h = (Get-FileHash "dist/Pounce Setup.exe" -Algorithm SHA256).Hash.ToLower()
+          "$h  Pounce Setup.exe" | Out-File -Encoding ascii dist/SHA256SUMS.txt
+          "SHA256=$h" >> $env:GITHUB_ENV
+      # Code signing goes here once there's a certificate (SignPath for open source, or Azure Trusted Signing).
+      # Credentials come from repository secrets or OIDC, never from files in the repo.
+      - name: Publish
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $notes = "Download **Pounce Setup.exe**, run it and press Install (no admin needed).`n`nSHA-256: ``$env:SHA256``"
+          gh release create "${{ github.ref_name }}" "dist/Pounce Setup.exe" dist/SHA256SUMS.txt --title "Pounce ${{ github.ref_name }}" --notes "$notes" --generate-notes
