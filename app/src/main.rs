@@ -369,13 +369,15 @@ fn main() -> eframe::Result {
     let args: Vec<String> = std::env::args().collect();
     if args.iter().any(|a| a == "--selftest") { std::process::exit(selftest::run()); }
     if args.iter().any(|a| a == "--welcome") { std::process::exit(welcome::run(&paths)); }
-    // first open from outside the install folder: the welcome (its own short process, before the tray)
-    {
+    // first open from outside the install folder: the welcome (its own short process, before the tray). True when
+    // this launch showed it, i.e. it is acting as Setup.
+    let setup_shown = {
         use platform::windows::install;
         let exe = std::env::current_exe().unwrap_or_default();
         let dir = install::dir();
         let s = Settings::load(paths.settings());
-        if pounce_core::install::should_offer(&exe, &dir, paths.dev, install::exists(&dir), &s.get_str("NoInstall", "")) {
+        let offer = pounce_core::install::should_offer(&exe, &dir, paths.dev, install::exists(&dir), &s.get_str("NoInstall", ""));
+        if offer {
             match std::process::Command::new(&exe).arg("--welcome").status().ok().and_then(|st| st.code()) {
                 Some(welcome::INSTALLED) => return Ok(()), // the welcome started the installed copy
                 Some(welcome::REMOVED) => return Ok(()),
@@ -383,9 +385,15 @@ fn main() -> eframe::Result {
                 _ => {} // the welcome crashed or couldn't start: run, and offer again next time
             }
         }
-    }
+        offer
+    };
     let quit_after = args.iter().position(|a| a == "--quit-after").and_then(|i| args.get(i + 1)).and_then(|s| s.parse::<u64>().ok());
-    let Some(_instance) = platform::windows::instance::claim(platform::windows::instance::name(paths.dev)) else { winshell::show_running(); return Ok(()) };
+    let Some(_instance) = platform::windows::instance::claim(platform::windows::instance::name(paths.dev)) else {
+        // Pounce is already running. Launching the app again brings up its Preferences; closing Setup (Not now, or an
+        // install refused because Pounce is running) leaves it alone (user 2026-11-06: setup is not the app)
+        if !setup_shown { winshell::show_running(); }
+        return Ok(());
+    };
     let hotkeys_on = !paths.dev || std::env::var_os("POUNCE_HOTKEYS").is_some();
     let settings = paths.settings();
     // takes and clipboard-only clips stay local and only for a week
