@@ -376,12 +376,16 @@ fn main() -> eframe::Result {
         let exe = std::env::current_exe().unwrap_or_default();
         let dir = install::dir();
         let s = Settings::load(paths.settings());
-        let offer = pounce_core::install::should_offer(&exe, &dir, paths.dev, install::exists(&dir), &s.get_str("NoInstall", ""));
+        let installed = install::exists(&dir);
+        let offer = pounce_core::install::should_offer(&exe, &dir, paths.dev, installed, &s.get_str("NoInstall", ""));
         if offer {
             match std::process::Command::new(&exe).arg("--welcome").status().ok().and_then(|st| st.code()) {
                 Some(welcome::INSTALLED) => return Ok(()), // the welcome started the installed copy
                 Some(welcome::REMOVED) => return Ok(()),
-                Some(0) => Settings::load(paths.settings()).set_str("NoInstall", &pounce_core::install::build_id(&exe)), // Not now: run from here, don't ask again for this build
+                // with Pounce installed, Setup is only the installer (Update / Uninstall): closing it never runs this
+                // file as the app (user 2026-11-06)
+                _ if installed => return Ok(()),
+                Some(0) => Settings::load(paths.settings()).set_str("NoInstall", &pounce_core::install::build_id(&exe)), // Not now on a first open: run from here, don't ask again for this build
                 _ => {} // the welcome crashed or couldn't start: run, and offer again next time
             }
         }
