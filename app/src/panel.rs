@@ -16,6 +16,10 @@ pub enum PanelAction { Paw(Mode), Preferences, EditCopied, Hide }
 
 const MODES: [(Mode, &str); 4] = [(Mode::Region, "Region"), (Mode::Screen, "Screen"), (Mode::Gif, "Record a GIF"), (Mode::Video, "Record a video")];
 
+/// The panel box's corner radius in points. main.rs cuts the window region to the same radius (scaled to physical
+/// pixels) so the rounded corners are clean against the desktop.
+pub const BOX_RADIUS: f32 = 14.0;
+
 /// The three switches change with the mode: a video can take the mic; everything else can save to the folder.
 pub fn toggles_for(m: Mode) -> [(&'static str, &'static str, bool); 3] {
     [("Open editor after capture", "OpenEditor", true), ("3-second delay", "Delay", false),
@@ -88,8 +92,15 @@ impl Panel {
         let vis = self.shown.unwrap_or(full);
         let p = ui.painter().clone();
         let tab = vis.width() < 60.0;
-        // the box, unless the tucked paw goes without (the window is then cut to the disc: main.rs)
-        if !tab || settings.get_bool("PawBox", true) { p.rect(vis, CornerRadius::ZERO, theme::SURFACE, Stroke::new(1.0, theme::HAIRLINE), egui::StrokeKind::Inside); }
+        // the box, unless the tucked paw goes without (the window is then cut to the disc: main.rs). A square fill
+        // covers the whole window region (main.rs rounds it), a rounded border follows the cut corners, and a faint
+        // top sheen lifts it off the desktop: a soft card, not a hard rectangle.
+        if !tab || settings.get_bool("PawBox", true) {
+            let radius = CornerRadius::same(BOX_RADIUS as u8);
+            p.rect_filled(vis, CornerRadius::ZERO, theme::SURFACE);
+            p.rect_stroke(vis, radius, Stroke::new(1.0, theme::PANEL_EDGE), egui::StrokeKind::Inside);
+            p.line_segment([pos2(vis.left() + BOX_RADIUS, vis.top() + 1.0), pos2(vis.right() - BOX_RADIUS, vis.top() + 1.0)], Stroke::new(1.0, Color32::from_white_alpha(12)));
+        }
         // the tab while only the tab corner shows; otherwise the full panel at its own size, held to the bottom-right
         // corner, so uncovering or covering it never reflows it (user 2026-11-05: the layout sliding about mid-motion
         // looked buggy)

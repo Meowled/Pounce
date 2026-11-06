@@ -269,7 +269,7 @@ impl Root {
                 let bare = vis == tab && !settings.get_bool("PawBox", true);
                 if w.vis != Some(vis) || w.bare != bare {
                     let rel = |r: crate::geom::RectI| crate::geom::RectI { l: r.l - full.l, t: r.t - full.t, r: r.r - full.l, b: r.b - full.t };
-                    if bare { win::clip_circle(h, rel(panel::paw_circle(tab, (36.0 * scale) as i32))); } else { win::clip_to(h, rel(vis)); }
+                    if bare { win::clip_circle(h, rel(panel::paw_circle(tab, (36.0 * scale) as i32))); } else { win::clip_round(h, rel(vis), (panel::BOX_RADIUS * scale) as i32); }
                     w.vis = Some(vis);
                     w.bare = bare;
                 }

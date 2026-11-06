@@ -14,20 +14,20 @@ pub const REMOVED: i32 = 11;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum WelcomeOut { Install, Uninstall, ChangeShortcuts, Close }
 
-/// `menu` / `desktop`: the shortcuts this install adds (Start Menu on by default; user 2026-11-05).
-/// `progress`: Some(0..1) while installing (the bar shows instead of the buttons).
-pub struct WelcomeState { pub update: bool, pub note: Option<String>, pub uninstalled: bool, pub menu: bool, pub desktop: bool, pub progress: Option<f32> }
+/// `menu` / `desktop` / `startup`: the shortcuts this install adds (Start Menu on by default; Start with Windows off
+/// by default). `progress`: Some(0..1) while installing (the bar shows instead of the buttons).
+pub struct WelcomeState { pub update: bool, pub note: Option<String>, pub uninstalled: bool, pub menu: bool, pub desktop: bool, pub startup: bool, pub progress: Option<f32> }
 
 impl Default for WelcomeState {
-    fn default() -> WelcomeState { WelcomeState { update: false, note: None, uninstalled: false, menu: true, desktop: false, progress: None } }
+    fn default() -> WelcomeState { WelcomeState { update: false, note: None, uninstalled: false, menu: true, desktop: false, startup: false, progress: None } }
 }
 
 /// How far the install bar is `ms` after Install: it fills over 900 ms (eased) even though the copy is quicker, so you
 /// see it happen (user 2026-11-05), and waits at 90% until the copy is really `done`.
 pub fn install_progress(ms: u64, done: bool) -> f32 { pounce_core::motion::ease_out(ms as f32 / 900.0).min(if done { 1.0 } else { 0.9 }) }
 
-/// The setup window's size in points.
-pub const SIZE: (f32, f32) = (440.0, 424.0);
+/// The setup window's size in points (tall enough for the three shortcut switches).
+pub const SIZE: (f32, f32) = (440.0, 456.0);
 
 impl WelcomeState {
     /// After Install/Update: true = close (it worked); else the note says why.
@@ -68,7 +68,7 @@ pub fn welcome_ui(ui: &mut Ui, st: &mut WelcomeState, keys: [Hotkey; 3]) -> Opti
     pa.text(pos2(l, y + 16.0), egui::Align2::LEFT_CENTER, "Or click the paw in the bottom-right corner, or the tray icon.", FontId::proportional(12.0), theme::MUTE);
     // the shortcuts this install adds
     if !st.uninstalled {
-        for (label, on) in [("Add to Start Menu", &mut st.menu), ("Add a desktop shortcut", &mut st.desktop)] {
+        for (label, on) in [("Add to Start Menu", &mut st.menu), ("Add a desktop shortcut", &mut st.desktop), ("Start with Windows", &mut st.startup)] {
             y += 32.0;
             let row = Rect::from_min_max(pos2(l, y + 4.0), pos2(full.right() - pad, y + 30.0));
             let resp = ui.interact(row, ui.scope_id().with(("shortcut", label)), egui::Sense::click());
@@ -80,8 +80,10 @@ pub fn welcome_ui(ui: &mut Ui, st: &mut WelcomeState, keys: [Hotkey; 3]) -> Opti
             if resp.clicked() { *on = !*on; }
         }
     }
-    let sub = st.note.clone().unwrap_or_else(|| (if st.update { "Update replaces your installed copy with this one." } else { "Install puts Pounce on this PC for you. No admin needed." }).into());
-    let color = if st.uninstalled { theme::GREEN } else if st.note.is_some() { theme::RED } else { theme::ASH };
+    // when Start with Windows is on, say what it does and that an unsigned app may be flagged (user asked for the heads-up)
+    let sub = st.note.clone().unwrap_or_else(|| (if st.startup { "Adds a Startup shortcut. Antivirus may flag unsigned apps." }
+        else if st.update { "Update replaces your installed copy with this one." } else { "Install puts Pounce on this PC for you. No admin needed." }).into());
+    let color = if st.uninstalled { theme::GREEN } else if st.note.is_some() { theme::RED } else if st.startup { theme::YELLOW } else { theme::ASH };
     ui.put(Rect::from_min_size(pos2(l, y + 34.0), vec2(full.width() - 2.0 * pad, 20.0)), egui::Label::new(egui::RichText::new(sub).font(FontId::proportional(12.0)).color(color)).truncate());
 
     // buttons
@@ -124,8 +126,9 @@ pub fn run(paths: &crate::paths::Paths) -> i32 {
     let exe = std::env::current_exe().unwrap_or_default();
     let (dir, menu, desktop, startup) = (install::dir(), install::start_menu(), install::desktop(), install::startup());
     let update = install::exists(&dir);
-    // updating keeps the shortcuts it has; a first install: Start Menu yes, desktop no
-    let st = WelcomeState { update, menu: !update || install::has_shortcut(&menu), desktop: update && install::has_shortcut(&desktop), ..Default::default() };
+    // updating keeps the shortcuts it has; a first install: Start Menu yes, desktop and Start with Windows no
+    let st = WelcomeState { update, menu: !update || install::has_shortcut(&menu), desktop: update && install::has_shortcut(&desktop),
+        startup: update && install::has_shortcut(&startup), ..Default::default() };
     let opts = eframe::NativeOptions { viewport: egui::ViewportBuilder::default().with_title("Pounce Setup").with_inner_size([SIZE.0, SIZE.1])
         .with_resizable(false).with_maximize_button(false).with_minimize_button(false).with_position([-32000.0, -32000.0]), wgpu_options: crate::gpu(), ..Default::default() };
     let c2 = code.clone();
@@ -164,8 +167,11 @@ impl eframe::App for App {
             Some(WelcomeOut::Install) => {
                 let slot = std::sync::Arc::new(std::sync::Mutex::new(None));
                 let (s2, c2, exe, dir) = (slot.clone(), ctx.clone(), self.exe.clone(), self.dir.clone());
+                // Start with Windows is a plain .lnk in the Startup folder (install.rs), not a registry Run key: the
+                // gentlest, standard autostart, and it is only written here on an explicit install/update, off by
+                // default. An update honours the switch, so turning it off removes an old shortcut.
                 let places = [(self.menu.clone(), self.st.menu), (self.desktop.clone(), self.st.desktop),
-                    (self.startup.clone(), false)]; // no starting with Windows for now (security tools flag it): an update removes an old one
+                    (self.startup.clone(), self.st.startup)];
                 std::thread::spawn(move || {
                     let r = install::install(&exe, &dir, &places.iter().map(|(p, w)| (p.as_path(), *w)).collect::<Vec<_>>());
                     *s2.lock().unwrap() = Some(r);
@@ -248,12 +254,15 @@ mod tests {
     #[test]
     fn shortcut_switches() {
         let mut h = harness(WelcomeState::default());
-        assert!(h.state().0.menu && !h.state().0.desktop, "Start Menu on, desktop off by default");
-        // no Start with Windows for now: security tools can flag an unsigned app that adds itself to startup (user 2026-11-05)
-        assert!(h.query_by_label("Start with Windows").is_none());
+        assert!(h.state().0.menu && !h.state().0.desktop && !h.state().0.startup, "Start Menu on, desktop and Start with Windows off by default");
         h.get_by_label("Add a desktop shortcut").click();
         h.run();
         assert!(h.state().0.desktop);
+        // Start with Windows is opt-in; it uses a Startup-folder shortcut (install.rs), not a registry Run key
+        h.get_by_label("Start with Windows").click();
+        h.run();
+        assert!(h.state().0.startup);
+        h.get_by_label("Adds a Startup shortcut. Antivirus may flag unsigned apps.");
         h.get_by_label("Add to Start Menu").click();
         h.run();
         assert!(!h.state().0.menu);
