@@ -11,47 +11,40 @@ use windows::Win32::Graphics::Dxgi::Common::*;
 use windows::Win32::Graphics::Dxgi::{IDXGIDevice, IDXGISurface};
 use windows::core::{Interface, Result};
 
-use crate::camera::{self, Path, Zoom};
+use crate::camera::{Camera, Path};
+pub use crate::camera::Zoom;
 use crate::export::Take;
 
-/// A zoom as the host sends it (source ms; auto = made by the wand).
-#[repr(C)]
+/// The look as the host sends it. background: 0 none, 1 solid, 2 gradient.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
-pub struct PZoom { pub start_ms: i64, pub end_ms: i64, pub scale: f32, pub auto: i32 }
-
-/// The look as the host sends it. background: 0 none, 1 solid, 2 gradient. cursor/smooth/ripple: 0 or 1.
-#[repr(C)]
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
-pub struct PLook { pub background: i32, pub cursor: i32, pub smooth: i32, pub ripple: i32 }
+pub struct Look { pub background: i32, pub cursor: bool, pub smooth: bool, pub ripple: bool }
 
 const SOLID: u32 = 0x1d1f22;
 const GRADIENT: (u32, u32) = (0x3b2a7a, 0xc0507a);
 const CURSOR_SMOOTHING: f64 = 0.35;
 const RIPPLE_MS: f64 = 400.0;
 
-/// Everything the compositor needs besides the frame: zooms, look, and the paths derived from the cursor samples.
+/// Everything the compositor needs besides the frame: the look, and the camera and cursor path derived from the take.
 pub struct Project {
-    pub zooms: Vec<Zoom>,
-    pub look: PLook,
-    follow: Path,
+    pub(crate) camera: Camera,
+    pub look: Look,
     cursor_path: Option<Path>,
     clicks: Vec<(f64, f32, f32)>,
 }
 
 impl Project {
-    pub fn new(take: &Take, zooms: &[PZoom], look: PLook) -> Project {
+    pub fn new(take: &Take, zooms: &[Zoom], look: Look) -> Project {
         let samples: Vec<(f64, f64, f64)> = take.samples.iter().map(|s| (s.t_ms as f64, s.cx as f64, s.cy as f64)).collect();
         Project {
-            zooms: zooms.iter().map(|z| Zoom { start_ms: z.start_ms as f64, end_ms: z.end_ms as f64, scale: (z.scale as f64).max(1.0) }).collect(),
+            camera: Camera::new(zooms, &samples),
             look,
-            follow: Path::follow(&samples),
-            cursor_path: (look.smooth != 0).then(|| Path::smooth(&samples, CURSOR_SMOOTHING)),
+            cursor_path: look.smooth.then(|| Path::smooth(&samples, CURSOR_SMOOTHING)),
             clicks: take.clicks.iter().map(|&(t, x, y)| (t as f64, x, y)).collect(),
         }
     }
 
     /// The recording as it was: no frame, no zoom, the cursor where it was.
-    pub fn plain(take: &Take) -> Project { Project::new(take, &[], PLook { background: 0, cursor: 1, smooth: 0, ripple: 0 }) }
+    pub fn plain(take: &Take) -> Project { Project::new(take, &[], Look { background: 0, cursor: true, smooth: false, ripple: false }) }
 }
 
 fn color(rgb: u32, a: f32) -> D2D1_COLOR_F {
@@ -122,7 +115,7 @@ pub fn compose(dc: &ID2D1DeviceContext, source: &ID2D1Bitmap1, src: (u32, u32), 
         }
 
         // the video through the camera
-        let v = camera::view_at(&p.zooms, &p.follow, ms);
+        let v = p.camera.view_at(ms);
         let (vw, vh) = (sw / v.scale as f32, sh / v.scale as f32);
         let sl = (v.cx as f32 * sw - vw / 2.0).clamp(0.0, sw - vw);
         let st = (v.cy as f32 * sh - vh / 2.0).clamp(0.0, sh - vh);
@@ -133,7 +126,7 @@ pub fn compose(dc: &ID2D1DeviceContext, source: &ID2D1Bitmap1, src: (u32, u32), 
         let out = |cx: f32, cy: f32| (video.left + (cx * sw - sl) * k, video.top + (cy * sh - st) * k);
 
         // click ripples: a ring growing out of each click for 0.4 s
-        if p.look.ripple != 0 {
+        if p.look.ripple {
             // sized on the recording (a small one keeps a full ring), then scaled with it: the preview is the export made small
             let s = (vwidth / sw) * (sw / 1280.0).max(1.0);
             for &(t, x, y) in &p.clicks {
@@ -148,7 +141,7 @@ pub fn compose(dc: &ID2D1DeviceContext, source: &ID2D1Bitmap1, src: (u32, u32), 
         }
 
         // the cursor (raw or smoothed), scaled with the zoom
-        if p.look.cursor != 0 {
+        if p.look.cursor {
             let i = take.samples.partition_point(|s| (s.t_ms as f64) <= ms);
             if i > 0 && take.samples[i - 1].visible {
                 let shape = take.shape_at[i - 1];
@@ -354,7 +347,7 @@ mod tests {
     fn zoom_crops_to_the_view() {
         let b = Bench::new();
         let t = take(0.25, 0.5, false, vec![]);
-        let p = Project::new(&t, &[PZoom { start_ms: 0, end_ms: 10_000, scale: 2.0, auto: 1 }], PLook::default());
+        let p = Project::new(&t, &[Zoom { start_ms: 0.0, end_ms: 10_000.0, scale: 2.0 }], Look::default());
         let img = b.draw(5000.0, &t, &p);
         assert!(close(px(&img, 3, 120), [0, 0, 255], 4), "left edge red: {:?}", px(&img, 3, 120));
         assert!(close(px(&img, W - 4, 120), [0, 0, 255], 4), "right edge red too, the view is the left half: {:?}", px(&img, W - 4, 120));
@@ -364,7 +357,7 @@ mod tests {
     fn gradient_frames_the_video() {
         let b = Bench::new();
         let t = take(0.5, 0.5, false, vec![]);
-        let img = b.draw(500.0, &t, &Project::new(&t, &[], PLook { background: 2, cursor: 1, smooth: 0, ripple: 0 }));
+        let img = b.draw(500.0, &t, &Project::new(&t, &[], Look { background: 2, cursor: true, smooth: false, ripple: false }));
         assert!(close(px(&img, 2, 2), [0x7a, 0x2a, 0x3b], 12), "corner is the gradient's start #3b2a7a: {:?}", px(&img, 2, 2));
         assert!(close(px(&img, 80, 120), [0, 0, 255], 4), "the video sits inside: {:?}", px(&img, 80, 120));
     }
@@ -376,7 +369,7 @@ mod tests {
         let canvas = Canvas::new(w, h).unwrap();
         let source = canvas.upload(&[64, 64, 64, 255].repeat((w * h) as usize), w, h).unwrap();
         let t = Take { width: w, height: h, ..take(0.5, 0.5, false, vec![(1000, 0.5, 0.5)]) };
-        let p = Project::new(&t, &[], PLook { background: 0, cursor: 1, smooth: 0, ripple: 1 });
+        let p = Project::new(&t, &[], Look { background: 0, cursor: true, smooth: false, ripple: true });
         let radius = |tw: f32, ms: f64| -> Option<u32> {
             let cursors = canvas.cursor_bitmaps(&t).unwrap();
             let img = canvas.render(|dc| compose(dc, &source, (w, h), D2D_RECT_F { left: 0.0, top: 0.0, right: tw, bottom: tw * 9.0 / 16.0 }, ms, &t, &cursors, &p)).unwrap();

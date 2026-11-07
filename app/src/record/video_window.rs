@@ -36,8 +36,8 @@ impl Preview for PlayerPreview<'_> {
     fn seek(&mut self, ms: f64) { self.0.seek(ms) }
     fn tick(&mut self) -> bool { self.0.tick().unwrap_or(false) }
     fn set_project(&mut self, zooms: &[Zoom], look: pounce_core::vedit::Look) {
-        let z: Vec<_> = zooms.iter().map(|z| pounce_engine::compose::PZoom { start_ms: z.start, end_ms: z.end, scale: z.scale as f32, auto: z.auto as i32 }).collect();
-        let _ = self.0.set_project(&z, pounce_engine::compose::PLook { background: look.background, cursor: 1, smooth: look.smooth as i32, ripple: look.ripple as i32 });
+        use crate::platform::windows::record::{engine_look, engine_zooms};
+        let _ = self.0.set_project(&engine_zooms(zooms), engine_look(look));
     }
     fn set_rate(&mut self, rate: f64) { self.0.set_rate(rate) }
     fn set_muted(&mut self, muted: bool) { self.0.set_muted(muted) }

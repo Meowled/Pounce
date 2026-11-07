@@ -97,8 +97,7 @@ pub fn frame(ctx: &egui::Context, player: &Player, view: egui::Vec2, tex: &mut O
     let ppp = ctx.pixels_per_point();
     let _ = player.set_view(((view.x * ppp) as u32, (view.y * ppp) as u32));
     if let Some((w, h, px)) = player.image() {
-        let rgba: Vec<u8> = px.as_chunks::<4>().0.iter().flat_map(|p| [p[2], p[1], p[0], 255]).collect();
-        let img = egui::ColorImage::from_rgba_unmultiplied([w as usize, h as usize], &rgba);
+        let img = egui::ColorImage::new([w as usize, h as usize], px.as_chunks::<4>().0.iter().map(|p| egui::Color32::from_rgb(p[2], p[1], p[0])).collect());
         match tex { Some(t) => t.set(img, egui::TextureOptions::LINEAR), None => *tex = Some(ctx.load_texture(name, img, egui::TextureOptions::LINEAR)) }
     }
     tex.as_ref().map(|t| (t.id(), t.size_vec2() / ppp))

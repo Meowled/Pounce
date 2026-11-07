@@ -28,7 +28,6 @@ use crate::mic::{self, Mic};
 use crate::grab;
 
 pub const FPS: i64 = 30;
-const TICK_100NS: i64 = 10_000_000 / FPS;
 pub const FLAG_MIC: u32 = 1;
 
 /// What a finished take came to.
@@ -274,16 +273,16 @@ impl Dd {
     }
 }
 
-pub(crate) struct Encoder { writer: IMFSinkWriter, video: u32, w: u32, h: u32, audio: Option<(u32, u32, u32)>, _mgr: Option<IMFDXGIDeviceManager> }
+pub(crate) struct Encoder { writer: IMFSinkWriter, video: u32, w: u32, h: u32, fps: i64, audio: Option<(u32, u32, u32)>, _mgr: Option<IMFDXGIDeviceManager> }
 
-fn video_type(subtype: &windows::core::GUID, w: u32, h: u32) -> Result<IMFMediaType> {
+fn video_type(subtype: &windows::core::GUID, w: u32, h: u32, fps: i64) -> Result<IMFMediaType> {
     unsafe {
         let t = MFCreateMediaType()?;
         t.SetGUID(&MF_MT_MAJOR_TYPE, &MFMediaType_Video)?;
         t.SetGUID(&MF_MT_SUBTYPE, subtype)?;
         t.SetUINT32(&MF_MT_INTERLACE_MODE, MFVideoInterlace_Progressive.0 as u32)?;
         t.SetUINT64(&MF_MT_FRAME_SIZE, (w as u64) << 32 | h as u64)?;
-        t.SetUINT64(&MF_MT_FRAME_RATE, (FPS as u64) << 32 | 1)?;
+        t.SetUINT64(&MF_MT_FRAME_RATE, (fps as u64) << 32 | 1)?;
         t.SetUINT64(&MF_MT_PIXEL_ASPECT_RATIO, 1u64 << 32 | 1)?;
         Ok(t)
     }
@@ -291,7 +290,7 @@ fn video_type(subtype: &windows::core::GUID, w: u32, h: u32) -> Result<IMFMediaT
 
 impl Encoder {
     /// `audio`: (sample rate, channels) of 16-bit PCM to encode as a second, AAC stream.
-    pub(crate) fn open(path: &str, w: u32, h: u32, device: Option<&ID3D11Device>, audio: Option<(u32, u32)>) -> Result<Encoder> {
+    pub(crate) fn open(path: &str, w: u32, h: u32, fps: i64, device: Option<&ID3D11Device>, audio: Option<(u32, u32)>) -> Result<Encoder> {
         unsafe {
             let mut attrs = None;
             MFCreateAttributes(&mut attrs, 2)?;
@@ -310,10 +309,10 @@ impl Encoder {
                 None => None,
             };
             let writer = MFCreateSinkWriterFromURL(&HSTRING::from(path), None, &attrs)?;
-            let out = video_type(&MFVideoFormat_H264, w, h)?;
-            out.SetUINT32(&MF_MT_AVG_BITRATE, ((w * h) as f64 * FPS as f64 * 0.15) as u32)?;
+            let out = video_type(&MFVideoFormat_H264, w, h, fps)?;
+            out.SetUINT32(&MF_MT_AVG_BITRATE, ((w * h) as f64 * fps as f64 * 0.15) as u32)?;
             let video = writer.AddStream(&out)?;
-            let inp = video_type(&MFVideoFormat_RGB32, w, h)?;
+            let inp = video_type(&MFVideoFormat_RGB32, w, h, fps)?;
             inp.SetUINT32(&MF_MT_DEFAULT_STRIDE, w * 4)?; // top-down rows
             writer.SetInputMediaType(video, &inp, None)?;
             let audio = match audio {
@@ -331,7 +330,7 @@ impl Encoder {
                 }
                 None => None,
             };
-            Ok(Encoder { writer, video, w, h, audio, _mgr: mgr })
+            Ok(Encoder { writer, video, w, h, fps, audio, _mgr: mgr })
         }
     }
 
@@ -383,8 +382,8 @@ impl Encoder {
             };
             let s = MFCreateSample()?;
             s.AddBuffer(&buf)?;
-            s.SetSampleTime(index * TICK_100NS)?;
-            s.SetSampleDuration(TICK_100NS)?;
+            s.SetSampleTime(index * 10_000_000 / self.fps)?;
+            s.SetSampleDuration(10_000_000 / self.fps)?;
             self.writer.WriteSample(self.video, &s)
         }
     }
@@ -432,7 +431,7 @@ fn record(target: Target, flags: u32, dir: &str, ctl: &Ctl, ready: &mut Option<m
             let device = video_device()?;
             let mut ws = WindowSource::open(hwnd, &device, (w, h))?;
             // the encoder first: opening it resets the device manager, and a frame drawn before that comes out black
-            let enc = Encoder::open(&mp4, w, h, Some(&device), fmt)?;
+            let enc = Encoder::open(&mp4, w, h, FPS, Some(&device), fmt)?;
             // the first frame arrives shortly after capture starts; a minimised window may send none: black until it does
             let until = Instant::now() + Duration::from_secs(1);
             let mut first = None;
@@ -445,11 +444,11 @@ fn record(target: Target, flags: u32, dir: &str, ctl: &Ctl, ready: &mut Option<m
         }
         // GPU path when the monitor is upright and duplicable; GDI otherwise
         Target::Area(_) => match Dd::open(area) {
-            Ok((dd, first)) => match Encoder::open(&mp4, w, h, Some(&dd.device), fmt) {
+            Ok((dd, first)) => match Encoder::open(&mp4, w, h, FPS, Some(&dd.device), fmt) {
                 Ok(enc) => (Source::Dd(dd), first, enc),
-                Err(_) => (Source::Gdi, Frame::Cpu(grab::gdi_grab(area)?.px), Encoder::open(&mp4, w, h, None, fmt)?),
+                Err(_) => (Source::Gdi, Frame::Cpu(grab::gdi_grab(area)?.px), Encoder::open(&mp4, w, h, FPS, None, fmt)?),
             },
-            Err(_) => (Source::Gdi, Frame::Cpu(grab::gdi_grab(area)?.px), Encoder::open(&mp4, w, h, None, fmt)?),
+            Err(_) => (Source::Gdi, Frame::Cpu(grab::gdi_grab(area)?.px), Encoder::open(&mp4, w, h, FPS, None, fmt)?),
         },
     };
     // where the recorded rect is right now (a recorded window can move)

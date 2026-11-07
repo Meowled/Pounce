@@ -20,8 +20,8 @@ fn main() {
         if pounce_engine::record::start(area, 0, &d).is_ok() {
             std::thread::sleep(std::time::Duration::from_secs(10));
             let _ = pounce_engine::record::stop();
-            let zoom = [pounce_engine::compose::PZoom { start_ms: 3000, end_ms: 7000, scale: 1.8, auto: 1 }];
-            let look = pounce_engine::compose::PLook { background: 2, cursor: 1, smooth: 1, ripple: 1 };
+            let zoom = [pounce_engine::compose::Zoom { start_ms: 3000.0, end_ms: 7000.0, scale: 1.8 }];
+            let look = pounce_engine::compose::Look { background: 2, cursor: true, smooth: true, ripple: true };
             let t = Instant::now();
             let r = pounce_engine::export::export_project(&d, &format!("{d}/out.mp4"), pounce_engine::export::Format::Mp4, 15, 960, &[], &zoom, Some(look));
             println!("export 10 s 1920x1080 with zoom + frame: {:?} in {:.1} s", r.map(|_| "ok"), t.elapsed().as_secs_f64());

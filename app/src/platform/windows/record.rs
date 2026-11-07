@@ -49,16 +49,23 @@ pub fn reveal(file: &Path) -> bool {
 #[derive(Clone, Debug, PartialEq)]
 pub struct ExportJob { pub dir: PathBuf, pub out: PathBuf, pub gif: bool, pub fps: i32, pub max_width: i32, pub segs: Vec<(i64, i64, f64)>, pub zooms: Vec<Zoom>, pub look: pounce_core::vedit::Look }
 
+/// The edit's zooms as the engine takes them.
+pub fn engine_zooms(zooms: &[Zoom]) -> Vec<pounce_engine::compose::Zoom> {
+    zooms.iter().map(|z| pounce_engine::compose::Zoom { start_ms: z.start as f64, end_ms: z.end as f64, scale: z.scale }).collect()
+}
+
+/// The edit's look as the engine takes it.
+pub fn engine_look(look: pounce_core::vedit::Look) -> pounce_engine::compose::Look {
+    pounce_engine::compose::Look { background: look.background, cursor: true, smooth: look.smooth, ripple: look.ripple }
+}
+
 /// Runs an export (slow: call off the UI thread). Writes `out`.part then renames it.
 pub fn export(job: &ExportJob) -> Result<(), String> {
-    use pounce_engine::compose::{PLook, PZoom};
     use pounce_engine::export::{Format, Seg, export_project};
     let segs: Vec<Seg> = job.segs.iter().map(|s| Seg { start_ms: s.0, end_ms: s.1, speed: s.2 }).collect();
-    let zooms: Vec<PZoom> = job.zooms.iter().map(|z| PZoom { start_ms: z.start, end_ms: z.end, scale: z.scale as f32, auto: z.auto as i32 }).collect();
-    let look = PLook { background: job.look.background, cursor: 1, smooth: job.look.smooth as i32, ripple: job.look.ripple as i32 };
     if let Some(d) = job.out.parent() { std::fs::create_dir_all(d).map_err(|e| e.to_string())?; }
     export_project(&job.dir.to_string_lossy(), &job.out.to_string_lossy(), if job.gif { Format::Gif } else { Format::Mp4 },
-        job.fps, job.max_width, &segs, &zooms, Some(look)).map_err(|e| e.message().to_string())
+        job.fps, job.max_width, &segs, &engine_zooms(&job.zooms), Some(engine_look(job.look))).map_err(|e| e.message().to_string())
 }
 
 /// The Save as dialog (Recording.cs SaveAs): GIF or MP4 filter, overwrite prompt, `default_name`, starting in

@@ -1,6 +1,7 @@
 //! The editor's preview: Media Foundation's media engine plays the take (sound, seeking, playback rate) in
 //! frame-server mode; each new frame is copied into a texture, drawn letterboxed with Direct2D with the cursor on top
-//! (from cursor.json, like export), and presented into the host's window. Plan 3 adds zoom, frame and ripples here.
+//! (from cursor.json, like export), and read back for the host to draw. A moving camera redraws on every tick, so a
+//! zoom runs at the display's rate over the video's 30 fps.
 //! All calls on the host's UI thread.
 
 use std::cell::{Cell, RefCell};
@@ -17,10 +18,10 @@ use windows::Win32::Graphics::Dxgi::Common::*;
 use windows::Win32::Graphics::Dxgi::*;
 use windows::Win32::Media::MediaFoundation::*;
 use windows::Win32::System::Com::{CLSCTX_INPROC_SERVER, COINIT_MULTITHREADED, CoCreateInstance, CoInitializeEx};
-use windows::Win32::UI::WindowsAndMessaging::GetClientRect;
 use windows::core::{BSTR, Interface, Result, implement};
 
-use crate::compose::{self, PLook, PZoom, Project};
+use crate::camera::View;
+use crate::compose::{self, Look, Project, Zoom};
 use crate::export::Take;
 
 const CANVAS: D2D1_COLOR_F = D2D1_COLOR_F { r: 7.0 / 255.0, g: 8.0 / 255.0, b: 10.0 / 255.0, a: 1.0 }; // Theme.Canvas
@@ -36,21 +37,20 @@ impl IMFMediaEngineNotify_Impl for Notify_Impl {
 }
 
 pub struct Player {
-    hwnd: HWND,
     engine: IMFMediaEngine,
     frame: ID3D11Texture2D,  // the current video frame, video-sized
     frame_bmp: ID2D1Bitmap1,
-    out: Out,
+    out: RefCell<ID3D11Texture2D>, // what the host reads back, view-sized
+    staging: RefCell<Option<ID3D11Texture2D>>, // the read-back's copy, kept between presents
     dc: ID2D1DeviceContext,
-    image_px: RefCell<Vec<u8>>, // image mode: what the last present drew (BGRA, view-sized)
+    image_px: RefCell<Vec<u8>>, // what the last present drew (BGRA, view-sized), until the host takes it
+    shown_view: Cell<View>,
     target: RefCell<Option<ID2D1Bitmap1>>,
     take: Take,
     cursors: Vec<Option<ID2D1Bitmap1>>,
     project: RefCell<Project>,
-    #[cfg(test)]
-    last: RefCell<Vec<u8>>, // what the last present drew (tests: a flip swap chain's buffer is undefined after Present)
     size: (u32, u32),        // video
-    view: Cell<(u32, u32)>,  // window client
+    view: Cell<(u32, u32)>,  // the host's preview area, in pixels
     last_pts: Cell<i64>,
     seeking: Cell<Option<f64>>,
     failed: Arc<AtomicBool>,
@@ -64,12 +64,6 @@ fn bitmap_props(opts: D2D1_BITMAP_OPTIONS, alpha: D2D1_ALPHA_MODE) -> D2D1_BITMA
     }
 }
 
-/// Where the player presents: a window's swap chain (the C# app), or an offscreen texture the host reads back and
-/// draws itself (the Rust app's egui windows: a child window in a hidden-root egui app stalled; stage 0 results).
-enum Out { Swap(IDXGISwapChain1), Image(RefCell<ID3D11Texture2D>) }
-
-enum Target { Window(HWND), Image((u32, u32)) }
-
 fn render_texture(device: &ID3D11Device, view: (u32, u32)) -> Result<ID3D11Texture2D> {
     let desc = D3D11_TEXTURE2D_DESC {
         Width: view.0.max(1), Height: view.1.max(1), MipLevels: 1, ArraySize: 1, Format: DXGI_FORMAT_B8G8R8A8_UNORM,
@@ -81,36 +75,33 @@ fn render_texture(device: &ID3D11Device, view: (u32, u32)) -> Result<ID3D11Textu
     t.ok_or_else(|| E_FAIL.into())
 }
 
-/// A texture's pixels (BGRA, rows packed), through a staging copy.
-fn read_texture(tex: &ID3D11Texture2D, (vw, vh): (u32, u32)) -> Result<Vec<u8>> {
+/// A texture's pixels (BGRA, rows packed), through a staging copy made on the first read after a resize.
+fn read_texture(tex: &ID3D11Texture2D, (vw, vh): (u32, u32), staging: &RefCell<Option<ID3D11Texture2D>>) -> Result<Vec<u8>> {
     let device: ID3D11Device = unsafe { tex.GetDevice()? };
     let ctx = unsafe { device.GetImmediateContext()? };
-    let desc = D3D11_TEXTURE2D_DESC { Width: vw, Height: vh, MipLevels: 1, ArraySize: 1, Format: DXGI_FORMAT_B8G8R8A8_UNORM,
-        SampleDesc: DXGI_SAMPLE_DESC { Count: 1, Quality: 0 }, Usage: D3D11_USAGE_STAGING, BindFlags: 0,
-        CPUAccessFlags: D3D11_CPU_ACCESS_READ.0 as u32, MiscFlags: 0 };
-    let mut staging = None;
+    let mut slot = staging.borrow_mut();
+    if slot.is_none() {
+        let desc = D3D11_TEXTURE2D_DESC { Width: vw, Height: vh, MipLevels: 1, ArraySize: 1, Format: DXGI_FORMAT_B8G8R8A8_UNORM,
+            SampleDesc: DXGI_SAMPLE_DESC { Count: 1, Quality: 0 }, Usage: D3D11_USAGE_STAGING, BindFlags: 0,
+            CPUAccessFlags: D3D11_CPU_ACCESS_READ.0 as u32, MiscFlags: 0 };
+        unsafe { device.CreateTexture2D(&desc, None, Some(&mut *slot))? };
+    }
+    let staging = slot.as_ref().ok_or(E_FAIL)?;
     unsafe {
-        device.CreateTexture2D(&desc, None, Some(&mut staging))?;
-        let staging = staging.ok_or(E_FAIL)?;
-        ctx.CopyResource(&staging, tex);
+        ctx.CopyResource(staging, tex);
         let mut map = D3D11_MAPPED_SUBRESOURCE::default();
-        ctx.Map(&staging, 0, D3D11_MAP_READ, 0, Some(&mut map))?;
+        ctx.Map(staging, 0, D3D11_MAP_READ, 0, Some(&mut map))?;
         let row = vw as usize * 4;
         let mut out = vec![0u8; row * vh as usize];
         for y in 0..vh as usize { std::ptr::copy_nonoverlapping((map.pData as *const u8).add(y * map.RowPitch as usize), out.as_mut_ptr().add(y * row), row); }
-        ctx.Unmap(&staging, 0);
+        ctx.Unmap(staging, 0);
         Ok(out)
     }
 }
 
 impl Player {
-    /// Opens a take folder's screen.mp4 for preview into `hwnd` (paused at 0).
-    pub fn open(dir: &str, hwnd: HWND) -> Result<Player> { Player::open_on(dir, Target::Window(hwnd)) }
-
     /// Opens a take for preview into an offscreen image of `view` pixels; read it with `image` after a tick.
-    pub fn open_image(dir: &str, view: (u32, u32)) -> Result<Player> { Player::open_on(dir, Target::Image(view)) }
-
-    fn open_on(dir: &str, target: Target) -> Result<Player> {
+    pub fn open_image(dir: &str, view: (u32, u32)) -> Result<Player> {
         unsafe {
             let _ = CoInitializeEx(None, COINIT_MULTITHREADED); // the host's UI thread is already initialised: fine
             MFStartup(MF_VERSION, MFSTARTUP_FULL)?;
@@ -169,27 +160,11 @@ impl Player {
         let dc = unsafe { factory.CreateDevice(&dxgi)?.CreateDeviceContext(D2D1_DEVICE_CONTEXT_OPTIONS_NONE)? };
         let frame_bmp = unsafe { dc.CreateBitmapFromDxgiSurface(&frame.cast::<IDXGISurface>()?, Some(&bitmap_props(D2D1_BITMAP_OPTIONS_NONE, D2D1_ALPHA_MODE_IGNORE)))? };
 
-        let (hwnd, out, view) = match target {
-            Target::Image(v) => (HWND::default(), Out::Image(RefCell::new(render_texture(&device, v)?)), (v.0.max(1), v.1.max(1))),
-            Target::Window(hwnd) => {
-        let view = client(hwnd);
-        let dxgi_factory: IDXGIFactory2 = unsafe { dxgi.GetAdapter()?.GetParent()? };
-        let swap = unsafe {
-            dxgi_factory.CreateSwapChainForHwnd(&device, hwnd, &DXGI_SWAP_CHAIN_DESC1 {
-                Width: view.0, Height: view.1, Format: DXGI_FORMAT_B8G8R8A8_UNORM,
-                SampleDesc: DXGI_SAMPLE_DESC { Count: 1, Quality: 0 }, BufferUsage: DXGI_USAGE_RENDER_TARGET_OUTPUT,
-                BufferCount: 2, Scaling: DXGI_SCALING_NONE, SwapEffect: DXGI_SWAP_EFFECT_FLIP_DISCARD,
-                AlphaMode: DXGI_ALPHA_MODE_IGNORE, ..Default::default()
-            }, None, None)?
-        };
-        (hwnd, Out::Swap(swap), view)
-            }
-        };
+        let view = (view.0.max(1), view.1.max(1));
+        let out = RefCell::new(render_texture(&device, view)?);
         let cursors = compose::cursor_bitmaps(&dc, &take)?;
         let project = RefCell::new(Project::plain(&take));
-        let p = Player { hwnd, engine, frame, frame_bmp, out, dc, image_px: RefCell::new(Vec::new()), target: RefCell::new(None), take, cursors, project,
-            #[cfg(test)]
-            last: RefCell::new(Vec::new()),
+        let p = Player { engine, frame, frame_bmp, out, staging: RefCell::new(None), dc, image_px: RefCell::new(Vec::new()), shown_view: Cell::new(View { scale: 1.0, cx: 0.5, cy: 0.5 }), target: RefCell::new(None), take, cursors, project,
             size: (w, h), view: Cell::new(view), last_pts: Cell::new(-1), seeking: Cell::new(None), failed, _mgr: mgr };
         p.present()?; // the canvas until the first frame arrives
         Ok(p)
@@ -225,49 +200,43 @@ impl Player {
     pub fn set_muted(&self, muted: bool) { unsafe { let _ = self.engine.SetMuted(muted); } }
 
     /// Zooms and look to preview with (the same project export will draw); redraws the current frame.
-    pub fn set_project(&self, zooms: &[PZoom], look: PLook) -> Result<()> {
+    pub fn set_project(&self, zooms: &[Zoom], look: Look) -> Result<()> {
         self.project.replace(Project::new(&self.take, zooms, look));
         self.present()
     }
 
-    /// The host's preview area changed size (window mode).
-    pub fn resize(&self) -> Result<()> {
-        let Out::Swap(swap) = &self.out else { return Ok(()) };
-        let view = client(self.hwnd);
-        if view == self.view.get() { return Ok(()); }
-        self.target.replace(None);
-        unsafe { swap.ResizeBuffers(0, view.0, view.1, DXGI_FORMAT_UNKNOWN, DXGI_SWAP_CHAIN_FLAG(0))? };
-        self.view.set(view);
-        self.present()
-    }
-
-    /// Image mode: the size to draw at (the host's preview area in pixels). Redraws at once.
+    /// The size to draw at (the host's preview area in pixels). Redraws at once.
     pub fn set_view(&self, view: (u32, u32)) -> Result<()> {
-        let Out::Image(tex) = &self.out else { return Ok(()) };
         let view = (view.0.max(1), view.1.max(1));
         if view == self.view.get() { return Ok(()); }
-        let device: ID3D11Device = unsafe { tex.borrow().GetDevice()? };
-        tex.replace(render_texture(&device, view)?);
+        let device: ID3D11Device = unsafe { self.out.borrow().GetDevice()? };
+        self.out.replace(render_texture(&device, view)?);
+        self.staging.replace(None);
+        self.image_px.take(); // the old size's picture: if this redraw fails, the host must not read it as the new size
         self.target.replace(None);
         self.view.set(view);
         self.present()
     }
 
-    /// Image mode: what the last present drew, (width, height, BGRA). None in window mode or before a present.
+    /// What the last present drew, (width, height, BGRA), once: None until the next present.
     pub fn image(&self) -> Option<(u32, u32, Vec<u8>)> {
-        let px = self.image_px.borrow();
-        (matches!(self.out, Out::Image(_)) && !px.is_empty()).then(|| (self.view.get().0, self.view.get().1, px.clone()))
+        let px = self.image_px.take();
+        (!px.is_empty()).then(|| (self.view.get().0, self.view.get().1, px))
     }
 
-    /// Shows a new frame when the engine has one. True when something was presented.
+    /// Redraws when the engine has a new frame, or the camera has moved since the last one. True when it redrew.
     pub fn tick(&self) -> Result<bool> {
         if self.failed.load(SeqCst) { return Err(windows::core::Error::new(E_FAIL, "playback failed")); }
         // a new frame is one with a new presentation time
-        let Ok(pts) = (unsafe { self.engine.OnVideoStreamTick() }) else { return Ok(false) };
-        if pts == self.last_pts.get() { return Ok(false); }
-        self.last_pts.set(pts);
-        let (w, h) = self.size;
-        unsafe { self.engine.TransferVideoFrame(&self.frame, None, &RECT { left: 0, top: 0, right: w as i32, bottom: h as i32 }, None)? };
+        let pts = unsafe { self.engine.OnVideoStreamTick() }.ok().filter(|&pts| pts != self.last_pts.get());
+        if let Some(pts) = pts {
+            self.last_pts.set(pts);
+            let (w, h) = self.size;
+            unsafe { self.engine.TransferVideoFrame(&self.frame, None, &RECT { left: 0, top: 0, right: w as i32, bottom: h as i32 }, None)? };
+        }
+        let view = self.project.borrow().camera.view_at(self.time_ms());
+        if pts.is_none() && view == self.shown_view.get() { return Ok(false); }
+        self.shown_view.set(view);
         self.present()?;
         Ok(true)
     }
@@ -275,7 +244,7 @@ impl Player {
     fn present(&self) -> Result<()> {
         let (vw, vh) = self.view.get();
         if self.target.borrow().is_none() {
-            let surface: IDXGISurface = match &self.out { Out::Swap(s) => unsafe { s.GetBuffer(0)? }, Out::Image(t) => t.borrow().cast()? };
+            let surface: IDXGISurface = self.out.borrow().cast()?;
             let t = unsafe { self.dc.CreateBitmapFromDxgiSurface(&surface, Some(&bitmap_props(D2D1_BITMAP_OPTIONS_TARGET | D2D1_BITMAP_OPTIONS_CANNOT_DRAW, D2D1_ALPHA_MODE_IGNORE)))? };
             self.target.replace(Some(t));
         }
@@ -294,48 +263,11 @@ impl Player {
             self.dc.SetTarget(None);
             drawn?;
             ended?;
-            match &self.out {
-                Out::Swap(swap) => {
-                    #[cfg(test)]
-                    self.capture()?;
-                    swap.Present(1, DXGI_PRESENT(0)).ok()?;
-                }
-                Out::Image(tex) => { self.image_px.replace(read_texture(&tex.borrow(), self.view.get())?); }
-            }
+            self.image_px.replace(read_texture(&self.out.borrow(), self.view.get(), &self.staging)?);
         }
         Ok(())
     }
 
-    #[cfg(test)]
-    fn capture(&self) -> Result<()> {
-        let Out::Swap(swap) = &self.out else { return Ok(()) };
-        let back: ID3D11Texture2D = unsafe { swap.GetBuffer(0)? };
-        let device: ID3D11Device = unsafe { back.GetDevice()? };
-        let ctx = unsafe { device.GetImmediateContext()? };
-        let (vw, vh) = self.view.get();
-        let desc = D3D11_TEXTURE2D_DESC { Width: vw, Height: vh, MipLevels: 1, ArraySize: 1, Format: DXGI_FORMAT_B8G8R8A8_UNORM,
-            SampleDesc: DXGI_SAMPLE_DESC { Count: 1, Quality: 0 }, Usage: D3D11_USAGE_STAGING, BindFlags: 0,
-            CPUAccessFlags: D3D11_CPU_ACCESS_READ.0 as u32, MiscFlags: 0 };
-        let mut staging = None;
-        unsafe {
-            device.CreateTexture2D(&desc, None, Some(&mut staging))?;
-            let staging = staging.ok_or(E_FAIL)?;
-            ctx.CopyResource(&staging, &back);
-            let mut map = D3D11_MAPPED_SUBRESOURCE::default();
-            ctx.Map(&staging, 0, D3D11_MAP_READ, 0, Some(&mut map))?;
-            let row = vw as usize * 4;
-            let mut out = vec![0u8; row * vh as usize];
-            for y in 0..vh as usize { std::ptr::copy_nonoverlapping((map.pData as *const u8).add(y * map.RowPitch as usize), out.as_mut_ptr().add(y * row), row); }
-            ctx.Unmap(&staging, 0);
-            self.last.replace(out);
-        }
-        Ok(())
-    }
-
-    #[cfg(test)]
-    pub fn last_frame_for_test(&self) -> Vec<u8> { self.last.borrow().clone() }
-    #[cfg(test)]
-    pub fn view_for_test(&self) -> (u32, u32) { self.view.get() }
 }
 
 impl Drop for Player {
@@ -345,12 +277,6 @@ impl Drop for Player {
             let _ = MFShutdown();
         }
     }
-}
-
-fn client(hwnd: HWND) -> (u32, u32) {
-    let mut r = RECT::default();
-    unsafe { let _ = GetClientRect(hwnd, &mut r); }
-    (((r.right - r.left).max(1)) as u32, ((r.bottom - r.top).max(1)) as u32)
 }
 
 /// Loudest sample of each of `buckets` equal slices of the take's sound, 0..1 (empty when there's no sound).
@@ -374,7 +300,7 @@ pub fn audio_peaks(dir: &str, buckets: usize) -> Result<Vec<f32>> {
 mod tests {
     use super::*;
     use std::time::{Duration, Instant};
-    use windows::Win32::Foundation::{HWND, RECT};
+    use windows::Win32::Foundation::RECT;
 
     /// A 2 s take with sound when there's a mic, recorded once for these tests.
     fn take_dir() -> String {
@@ -391,15 +317,9 @@ mod tests {
         }).clone()
     }
 
-    /// An invisible window to present into.
-    fn target() -> HWND {
-        use windows::Win32::UI::WindowsAndMessaging::*;
-        unsafe { CreateWindowExW(WINDOW_EX_STYLE(0), windows::core::w!("STATIC"), windows::core::w!("pounce player test"), WS_POPUP, 0, 0, 320, 240, None, None, None, None).unwrap() }
-    }
-
     #[test]
     fn player_plays_and_seeks() {
-        let p = Player::open(&take_dir(), target()).expect("open");
+        let p = Player::open_image(&take_dir(), (320, 240)).expect("open");
         p.set_muted(true);
         assert!((1900.0..=2200.0).contains(&p.duration_ms()), "duration {}", p.duration_ms());
         p.play(true);
@@ -417,7 +337,6 @@ mod tests {
 
     #[test]
     fn image_output_shows_frames() {
-        // no window: the host draws the frames itself (the Rust app's egui windows; stage 0 results)
         let p = Player::open_image(&take_dir(), (320, 200)).expect("open_image");
         p.set_muted(true);
         p.play(true);
@@ -430,11 +349,23 @@ mod tests {
         p.set_view((160, 100)).expect("set_view");
         let (w, h, _) = p.image().unwrap();
         assert_eq!((w, h), (160, 100), "a new size redraws at once");
+        assert!(p.image().is_none(), "nothing new until the next redraw");
+    }
+
+    #[test]
+    fn a_moving_camera_redraws_between_video_frames() {
+        let p = Player::open_image(&take_dir(), (320, 240)).expect("open_image");
+        p.set_muted(true);
+        p.set_project(&[Zoom { start_ms: 1000.0, end_ms: 1800.0, scale: 1.8 }], Look::default()).expect("project");
+        p.play(true);
+        let (until, mut shown, mut ticks) = (Instant::now() + Duration::from_millis(500), 0, 0);
+        while Instant::now() < until { ticks += 1; if p.tick().expect("tick") { shown += 1; } std::thread::sleep(Duration::from_millis(5)); }
+        assert!(shown > 20, "only {shown} redraws in {ticks} ticks: 500 ms of video is about 15 frames, and the camera moves throughout");
     }
 
     #[test]
     fn player_clamps_seek() {
-        let p = Player::open(&take_dir(), target()).expect("open");
+        let p = Player::open_image(&take_dir(), (320, 240)).expect("open");
         p.seek(p.duration_ms() + 5000.0);
         assert!(p.time_ms() <= p.duration_ms() + 1.0);
         p.seek(-100.0);
@@ -443,10 +374,9 @@ mod tests {
 
     #[test]
     fn player_preview_uses_the_project() {
-        let p = Player::open(&take_dir(), target()).expect("open");
-        p.set_project(&[], crate::compose::PLook { background: 2, cursor: 1, smooth: 0, ripple: 0 }).expect("project");
-        let px = p.last_frame_for_test();
-        let (w, _) = p.view_for_test();
+        let p = Player::open_image(&take_dir(), (320, 240)).expect("open");
+        p.set_project(&[], crate::compose::Look { background: 2, cursor: true, smooth: false, ripple: false }).expect("project");
+        let (w, _, px) = p.image().expect("drawn");
         let corner = &px[(2 * w as usize + 2) * 4..][..3];
         assert!((corner[2] as i32 - 0x3b).abs() <= 12 && (corner[1] as i32 - 0x2a).abs() <= 12 && (corner[0] as i32 - 0x7a).abs() <= 12,
             "the preview shows the gradient frame: {corner:?}");
