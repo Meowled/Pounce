@@ -6,7 +6,8 @@ Pounce contains code ported from the following project.
 
 - Source: https://github.com/getopenscreen/openscreen
 - Used in: `core/src/wand.rs` (auto-zoom planner, ported from the C# `Wand.cs`, from `src/lib/ai-edition/timeline/zoom-suggestions.ts`) and
-  `engine/src/camera.rs` (zoom timing, easing and follow constants, from `crates/compositor/src/regions.rs` and
+  `engine/src/camera.rs` (zoom timing, easing, chained pan, dead zone, follow spring and lookahead, from
+  `crates/compositor/src/regions.rs`, `crates/compositor/src/cursor.rs`, `crates/compositor/src/camera.rs` and
   `src/lib/zoomMath/constants.ts`).
 - License: MIT
 

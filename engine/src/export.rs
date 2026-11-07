@@ -1,5 +1,5 @@
-//! Export a take as MP4 or GIF: decode screen.mp4 (Media Foundation source reader, RGB32), draw the cursor from
-//! cursor.json onto each frame (compose_frame: the one place later looks, zoom, frame, ripples, plug in), then
+//! Export a take as MP4 or GIF: decode screen.mp4 (Media Foundation source reader, RGB32), draw each frame through
+//! the compositor (compose.rs: zoom, frame, ripples, the cursor from cursor.json), then
 //! encode (SinkWriter H.264 + the mic track re-encoded, or WIC GIF with a palette per frame). Output is written to
 //! "<out>.part" and renamed when complete, so a failed export never leaves a half file under the real name.
 
@@ -10,7 +10,7 @@ use windows::Win32::System::Com::{CLSCTX_INPROC_SERVER, COINIT_MULTITHREADED, Co
 use windows::Win32::System::Com::StructuredStorage::PROPVARIANT;
 use windows::core::{HSTRING, Interface, Result};
 
-use crate::compose::{Canvas, PLook, PZoom, Project, compose};
+use crate::compose::{Canvas, Look, Project, Zoom, compose};
 use crate::record::{Encoder, FPS, Frame};
 use windows::Win32::Graphics::Direct2D::Common::D2D_RECT_F;
 
@@ -204,6 +204,9 @@ impl Cuts {
     }
 }
 
+/// An export with zooms runs at this rate over the 30 fps recording: the camera's move is what the eye follows.
+const ZOOM_FPS: i64 = 60;
+
 /// Export `dir`'s take as it was recorded (cursor drawn in, no zoom or frame), playing `segs` (empty: the whole take).
 /// `fps` and `max_width` apply to GIF.
 pub fn export(dir: &str, out: &str, format: Format, fps: i32, max_width: i32, segs: &[Seg]) -> Result<()> {
@@ -213,7 +216,7 @@ pub fn export(dir: &str, out: &str, format: Format, fps: i32, max_width: i32, se
 /// Export with zooms and a look, drawn through the compositor (the same picture as the editor's preview).
 /// `look` None = as recorded.
 #[allow(clippy::too_many_arguments)]
-pub fn export_project(dir: &str, out: &str, format: Format, fps: i32, max_width: i32, segs: &[Seg], zooms: &[PZoom], look: Option<PLook>) -> Result<()> {
+pub fn export_project(dir: &str, out: &str, format: Format, fps: i32, max_width: i32, segs: &[Seg], zooms: &[Zoom], look: Option<Look>) -> Result<()> {
     unsafe {
         let _ = CoInitializeEx(None, COINIT_MULTITHREADED); // already initialised (any model) is fine
         MFStartup(MF_VERSION, MFSTARTUP_FULL)?;
@@ -225,7 +228,7 @@ pub fn export_project(dir: &str, out: &str, format: Format, fps: i32, max_width:
         let project = match look { Some(l) => Project::new(&take, zooms, l), None => Project::plain(&take) };
         let draw = Drawer::new(&take, &project)?;
         match format {
-            Format::Mp4 => mp4(dir, &part, &take, &cuts, &draw),
+            Format::Mp4 => mp4(dir, &part, &take, &cuts, &draw, if project.camera.still() { FPS } else { ZOOM_FPS }),
             Format::Gif => gif(dir, &part, &take, fps.clamp(1, 50), max_width.max(16) as u32, &cuts, &draw),
         }?;
         std::fs::rename(&part, out).map_err(|e| bad(format!("rename: {e}")))
@@ -248,22 +251,31 @@ impl<'a> Drawer<'a> {
     /// One output frame: the decoded source frame `px` at source time `ms`, composed.
     fn frame(&self, px: &[u8], ms: f64) -> Result<Vec<u8>> {
         let (w, h) = (self.take.width, self.take.height);
-        let mut src = self.source.borrow_mut();
-        match src.as_ref() { Some(b) => self.canvas.update(b, px, w)?, None => *src = Some(self.canvas.upload(px, w, h)?) }
-        let bmp = src.as_ref().unwrap();
+        {
+            let mut src = self.source.borrow_mut();
+            match src.as_ref() { Some(b) => self.canvas.update(b, px, w)?, None => *src = Some(self.canvas.upload(px, w, h)?) }
+        }
+        self.again(ms)
+    }
+
+    /// One output frame from the last source frame: the same picture, with the camera at source time `ms`.
+    fn again(&self, ms: f64) -> Result<Vec<u8>> {
+        let (w, h) = (self.take.width, self.take.height);
+        let src = self.source.borrow();
+        let bmp = src.as_ref().ok_or(E_FAIL)?;
         let full = D2D_RECT_F { left: 0.0, top: 0.0, right: w as f32, bottom: h as f32 };
         self.canvas.render(|dc| compose(dc, bmp, (w, h), full, ms, self.take, &self.cursors, self.project))
     }
 }
 
-fn mp4(dir: &str, part: &str, take: &Take, cuts: &Cuts, draw: &Drawer) -> Result<()> {
+fn mp4(dir: &str, part: &str, take: &Take, cuts: &Cuts, draw: &Drawer, fps: i64) -> Result<()> {
     let src = format!("{dir}\\screen.mp4");
     let (w, h) = (take.width, take.height);
     let video = Stream::video(&src)?;
     let audio = Stream::audio(&src)?;
-    let enc = Encoder::open(part, w, h, None, audio.as_ref().map(|a| (a.rate, a.channels)))?;
+    let enc = Encoder::open(part, w, h, fps, None, audio.as_ref().map(|a| (a.rate, a.channels)))?;
     enc.begin()?;
-    let frame_ms = 1000.0 / FPS as f64;
+    let frame_ms = 1000.0 / fps as f64;
     let (mut v, mut a) = (video.next(w, h)?, match &audio { Some(s) => s.next(0, 0)?, None => None });
     let (mut next_index, mut audio_at) = (0i64, 0i64);
     // interleave by time so the muxer never has to hold a whole stream in memory
@@ -274,8 +286,11 @@ fn mp4(dir: &str, part: &str, take: &Take, cuts: &Cuts, draw: &Drawer) -> Result
             let src_ms = ts as f64 / 10_000.0;
             if let Some((o, _)) = cuts.out(src_ms) {
                 // a sped-up part maps several source frames onto one output frame: the first wins
-                let index = (o / frame_ms).round() as i64;
+                // the first frame lands on 0: the video never starts on a gap
+                let index = if next_index == 0 { 0 } else { (o / frame_ms).round() as i64 };
                 if index >= next_index {
+                    // output frames between two source frames: the camera moves on over the last picture
+                    for i in next_index..index { enc.write(&Frame::Cpu(draw.again(cuts.src(i as f64 * frame_ms))?), i)?; }
                     enc.write(&Frame::Cpu(draw.frame(&px, src_ms)?), index)?;
                     next_index = index + 1;
                 }
@@ -297,6 +312,7 @@ fn mp4(dir: &str, part: &str, take: &Take, cuts: &Cuts, draw: &Drawer) -> Result
         }
     }
     if next_index == 0 { return Err(bad("nothing to export in that range")); }
+    for i in next_index..(cuts.total() / frame_ms).round() as i64 { enc.write(&Frame::Cpu(draw.again(cuts.src(i as f64 * frame_ms))?), i)?; }
     enc.finish()
 }
 
@@ -498,7 +514,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&old);
         std::fs::create_dir_all(&old).unwrap();
         for f in ["screen.mp4", "take.json"] { std::fs::copy(format!("{}/{f}", take_dir()), format!("{old}/{f}")).unwrap(); }
-        let look = crate::compose::PLook { background: 2, cursor: 1, smooth: 1, ripple: 1 };
+        let look = crate::compose::Look { background: 2, cursor: true, smooth: true, ripple: true };
         let r = export_project(&old, &format!("{old}/framed.mp4"), Format::Mp4, 15, 960, &[], &[], Some(look));
         let _ = std::fs::remove_dir_all(&old);
         r.expect("exports without cursor.json");
@@ -507,10 +523,18 @@ mod tests {
     #[test]
     fn zoom_across_a_cut_exports() {
         let segs = [Seg { start_ms: 0, end_ms: 600, speed: 1.0 }, Seg { start_ms: 1400, end_ms: 2000, speed: 1.0 }];
-        let zooms = [crate::compose::PZoom { start_ms: 300, end_ms: 1700, scale: 1.5, auto: 1 }];
-        export_project(&take_dir(), &out("zoomcut.mp4"), Format::Mp4, 15, 960, &segs, &zooms, Some(crate::compose::PLook::default())).expect("export");
+        let zooms = [Zoom { start_ms: 300.0, end_ms: 1700.0, scale: 1.5 }];
+        export_project(&take_dir(), &out("zoomcut.mp4"), Format::Mp4, 15, 960, &segs, &zooms, Some(crate::compose::Look::default())).expect("export");
         let (_, _, ms) = crate::record::probe_mp4(&out("zoomcut.mp4")).unwrap();
         assert!((ms - 1200).abs() <= 100, "{ms} ms");
+        let (w, h, _) = crate::record::probe_mp4(&out("zoomcut.mp4")).unwrap();
+        let frames = with_mf(|| {
+            let video = Stream::video(&out("zoomcut.mp4"))?;
+            let mut frames = 0i32;
+            while video.next(w as u32, h as u32)?.is_some() { frames += 1; }
+            Ok(frames)
+        }).unwrap();
+        assert!((frames - 72).abs() <= 3, "a zoomed export runs at 60 fps over the 30 fps take: {frames} frames in 1.2 s");
     }
 
     #[test]
