@@ -3,7 +3,7 @@
 use crate::image::Image;
 use crate::menu::MenuPick;
 use crate::panel::{Mode, PanelAction};
-use crate::shell::{ShellCommand, ShellEvent, SnipResult};
+use crate::shell::{KeyState, ShellCommand, ShellEvent, SnipResult};
 use crate::toast::{ToastAction, ToastSpec};
 use pounce_core::hotkey::{Action, Hotkey};
 use std::time::{Duration, Instant};
@@ -37,7 +37,7 @@ pub trait Port {
     fn panel_on(&self) -> bool;
     fn delay(&self) -> bool;
     fn quit(&mut self);
-    fn registered(&self, a: Action) -> bool;
+    fn key_state(&self, a: Action) -> KeyState;
     fn hotkey(&self, a: Action) -> Hotkey;
     /// Opens a screenshot editor; `copy_when_shown` copies once it is on screen.
     fn open_editor(&mut self, img: Image, copy_when_shown: bool);
@@ -53,9 +53,12 @@ pub trait Port {
 }
 
 /// The startup balloon (Program.cs TrayApp).
-pub fn startup_balloon(shot: &str, registered: bool) -> (String, String) {
-    ("Pounce is running".into(), if registered { format!("Press {shot} to capture. It goes straight to your clipboard.") }
-        else { format!("{shot} is already taken by another app. Click the tray icon to capture.") })
+pub fn startup_balloon(shot: &str, state: KeyState) -> (String, String) {
+    ("Pounce is running".into(), match state {
+        KeyState::Ready => format!("Press {shot} to capture. It goes straight to your clipboard."),
+        KeyState::Taken => format!("{shot} is already taken by another app. Click the tray icon to capture."),
+        KeyState::Off => "Shortcuts are off in dev builds. Click the tray icon to capture.".to_string(),
+    })
 }
 
 pub fn hex(rgb: u32) -> String { format!("#{:06X}", rgb & 0xFF_FFFF) }
@@ -70,10 +73,10 @@ impl Core {
     /// Startup: balloon and tooltip from whether the Screenshot shortcut registered.
     pub fn startup(&mut self, port: &mut impl Port) {
         let shot = port.hotkey(Action::Screenshot).to_string();
-        let ok = port.registered(Action::Screenshot);
-        let (title, body) = startup_balloon(&shot, ok);
+        let state = port.key_state(Action::Screenshot);
+        let (title, body) = startup_balloon(&shot, state);
         port.send(ShellCommand::Balloon { title, body });
-        port.send(ShellCommand::SetTooltip(crate::shell::tooltip(&shot, ok)));
+        port.send(ShellCommand::SetTooltip(crate::shell::tooltip(&shot, state)));
     }
 
     /// An interactive snip after `ms`; a second one while one is pending is ignored.
@@ -121,7 +124,7 @@ impl Core {
             ShellEvent::HotkeyReady(a) => {
                 port.send(ShellCommand::Balloon { title: format!("{} is ready", port.hotkey(a)), body: "The other app released it.".into() });
                 let shot = port.hotkey(Action::Screenshot).to_string();
-                port.send(ShellCommand::SetTooltip(crate::shell::tooltip(&shot, port.registered(Action::Screenshot))));
+                port.send(ShellCommand::SetTooltip(crate::shell::tooltip(&shot, port.key_state(Action::Screenshot))));
             }
         }
     }
@@ -220,7 +223,7 @@ mod tests {
         fn panel_on(&self) -> bool { self.panel }
         fn delay(&self) -> bool { self.delay }
         fn quit(&mut self) { self.quit = true; }
-        fn registered(&self, _: Action) -> bool { self.ok }
+        fn key_state(&self, _: Action) -> KeyState { if self.ok { KeyState::Ready } else { KeyState::Taken } }
         fn hotkey(&self, a: Action) -> Hotkey { a.default_hotkey() }
         fn open_editor(&mut self, _: Image, copy_when_shown: bool) { self.editors.push(copy_when_shown); }
         fn clipboard_image(&mut self) -> Option<Image> { self.clipboard.take() }
@@ -266,8 +269,9 @@ mod tests {
 
     #[test]
     fn startup_balloon_texts() {
-        assert_eq!(startup_balloon("Ctrl+Shift+S", true), ("Pounce is running".into(), "Press Ctrl+Shift+S to capture. It goes straight to your clipboard.".into()));
-        assert_eq!(startup_balloon("Ctrl+Shift+S", false).1, "Ctrl+Shift+S is already taken by another app. Click the tray icon to capture.");
+        assert_eq!(startup_balloon("Ctrl+Shift+S", KeyState::Ready), ("Pounce is running".into(), "Press Ctrl+Shift+S to capture. It goes straight to your clipboard.".into()));
+        assert_eq!(startup_balloon("Ctrl+Shift+S", KeyState::Taken).1, "Ctrl+Shift+S is already taken by another app. Click the tray icon to capture.");
+        assert_eq!(startup_balloon("Ctrl+Shift+S", KeyState::Off).1, "Shortcuts are off in dev builds. Click the tray icon to capture.", "no other app is blamed");
         let (mut c, mut p) = (Core::default(), fake());
         p.ok = false;
         c.startup(&mut p);
