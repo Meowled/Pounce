@@ -6,7 +6,7 @@ body:
     id: version
     attributes:
       label: Pounce version
-      description: Bottom-left of Preferences, for example "Pounce 1.0.0"
+      description: Bottom-left of Preferences, for example "Pounce 1.1.0"
     validations:
       required: true
   - type: input

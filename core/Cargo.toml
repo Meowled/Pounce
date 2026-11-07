@@ -1,6 +1,6 @@
 [package]
 name = "pounce-core"
-version = "1.0.0"
+version = "1.1.0"
 edition = "2024"
 description = "Pounce logic with no OS code (settings, hotkeys, files, edit models); compiles for Linux too"
 publish = false
