@@ -4,7 +4,11 @@ targets = ["x86_64-pc-windows-msvc", "x86_64-unknown-linux-gnu"]
 
 [advisories]
 # every RustSec advisory fails the check unless it is listed here with a reason
-ignore = []
+ignore = [
+    { id = "RUSTSEC-2026-0370", reason = "Unmaintained, merged into zbus 6. Linux tree only, through egui's accesskit_unix, so not in the Windows exe. Remove when egui moves to zbus 6" }, # zvariant
+    { id = "RUSTSEC-2026-0371", reason = "Unmaintained, merged into zbus 6. Linux tree only, through egui's accesskit_unix, so not in the Windows exe. Remove when egui moves to zbus 6" }, # zbus_names
+    { id = "RUSTSEC-2026-0372", reason = "Unmaintained, merged into zbus 6. Linux tree only, through egui's accesskit_unix, so not in the Windows exe. Remove when egui moves to zbus 6" }, # zvariant_derive
+]
 
 [licenses]
 # what the dependency tree uses today (2026-11-05); a new license needs a look before it goes here

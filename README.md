@@ -12,7 +12,7 @@ Mark it up, black out what's private, or record it, all from one small, fast nat
 *Purr-fect captures with no strings attached. Not even yarn.*
 
 [![CI](https://github.com/Meowled/Pounce/actions/workflows/ci.yml/badge.svg)](https://github.com/Meowled/Pounce/actions/workflows/ci.yml)
-[![Download v1.0.0](https://img.shields.io/badge/download-v1.0.0-e5484d)](https://github.com/Meowled/Pounce/releases/latest)
+[![Download v1.1.0](https://img.shields.io/badge/download-v1.1.0-e5484d)](https://github.com/Meowled/Pounce/releases/latest)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 ![Windows 10 2004+ and 11](https://img.shields.io/badge/Windows-10%202004%2B%20%7C%2011-0078d4)
 ![Written in Rust](https://img.shields.io/badge/written%20in-Rust-b7410e)

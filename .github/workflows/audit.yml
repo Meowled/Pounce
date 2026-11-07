@@ -24,4 +24,4 @@ jobs:
         with:
           manifest-path: ${{ matrix.crate }}/Cargo.toml
           command: check
-          command-arguments: --config deny.toml advisories licenses bans sources
+          command-arguments: advisories licenses bans sources

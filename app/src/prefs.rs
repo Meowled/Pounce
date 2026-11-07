@@ -393,6 +393,6 @@ mod tests {
     #[test]
     fn the_footer_names_the_version() {
         let h = harness();
-        h.get_by_label("Pounce 1.0.0 · Changes save as you click"); // bug reports can say which build
+        h.get_by_label(concat!("Pounce ", env!("CARGO_PKG_VERSION"), " · Changes save as you click")); // bug reports can say which build
     }
 }
