@@ -115,7 +115,7 @@ impl Port for WinPort {
     fn delay(&self) -> bool { self.s().get_bool("Delay", false) }
     /// Root runs the quit steps (record::win::Recorder::quit_pass), then tells the shell.
     fn quit(&mut self) { self.quit = true; self.ctx.request_repaint(); }
-    fn registered(&self, a: Action) -> bool { winshell::registered(a) }
+    fn key_state(&self, a: Action) -> shell::KeyState { winshell::key_state(a) }
     fn hotkey(&self, a: Action) -> Hotkey { hotkey::get(&self.s(), a) }
     fn open_editor(&mut self, img: Image, copy_when_shown: bool) {
         self.open.push((img, if copy_when_shown { Opened::CopyWhenShown } else { Opened::Ready }));
@@ -185,7 +185,7 @@ impl Root {
     fn open_menu(&mut self, x: i32, y: i32) {
         let s = self.port.s();
         let model = MenuModel {
-            status: Action::all().iter().map(|&a| (a.label().to_string(), hotkey::get(&s, a).to_string(), winshell::registered(a))).collect(),
+            status: Action::all().iter().map(|&a| (a.label().to_string(), hotkey::get(&s, a).to_string(), winshell::key_state(a))).collect(),
             panel_on: s.get_bool("Panel", true),
             recording: self.rec.session.recording().is_some(),
             keys: Action::all().map(|a| hotkey::get(&s, a).to_string()),
@@ -352,7 +352,7 @@ impl eframe::App for Root {
             // re-apply what Preferences may have changed: the panel's capture exclusion, the tray tooltip
             self.panel.lock().unwrap().styled = false;
             let shot = hotkey::get(&self.port.s(), Action::Screenshot).to_string();
-            self.port.shell.send(ShellCommand::SetTooltip(shell::tooltip(&shot, winshell::registered(Action::Screenshot))));
+            self.port.shell.send(ShellCommand::SetTooltip(shell::tooltip(&shot, winshell::key_state(Action::Screenshot))));
         }
         if self.port.panel_on() { self.show_panel(&ctx); }
         else { let mut w = self.panel.lock().unwrap(); w.styled = false; w.panel.expanded = false; w.shape = None; w.tween = None; w.vis = None; w.tip(None, true); }
@@ -409,7 +409,7 @@ fn main() -> eframe::Result {
         theme::install(&cc.egui_ctx);
         let s = Settings::load(settings.clone());
         let shot = hotkey::get(&s, Action::Screenshot).to_string();
-        let (shell, events) = winshell::start(cc.egui_ctx.clone(), settings.clone(), shell::tooltip(&shot, false), hotkeys_on);
+        let (shell, events) = winshell::start(cc.egui_ctx.clone(), settings.clone(), shell::tooltip(&shot, if hotkeys_on { shell::KeyState::Taken } else { shell::KeyState::Off }), hotkeys_on);
         let (notes_tx, notes) = channel();
         let toasts = Toasts::new();
         let rec = Recorder::new(WinRec::new(shell.clone(), toasts.clone(), cc.egui_ctx.clone(), settings.clone(), data.clone()));

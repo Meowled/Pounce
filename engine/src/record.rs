@@ -273,6 +273,12 @@ impl Dd {
     }
 }
 
+/// Below this on either side, stay off the hardware H.264 encoder: AMD's driver dies on a divide by zero (0xc0000094 in
+/// amdxc64.dll) and takes the whole app with it.
+// ponytail: measured on one GPU (RX 7700 XT, driver 31.0.22030.2: 96 px crashes, 128 px works). Software encoding is fine
+// at these sizes on any GPU, so the limit can stay until a driver is known to fix this.
+const HARDWARE_MIN_SIDE: u32 = 128;
+
 pub(crate) struct Encoder { writer: IMFSinkWriter, video: u32, w: u32, h: u32, fps: i64, audio: Option<(u32, u32, u32)>, _mgr: Option<IMFDXGIDeviceManager> }
 
 fn video_type(subtype: &windows::core::GUID, w: u32, h: u32, fps: i64) -> Result<IMFMediaType> {
@@ -295,7 +301,7 @@ impl Encoder {
             let mut attrs = None;
             MFCreateAttributes(&mut attrs, 2)?;
             let attrs = attrs.ok_or(E_FAIL)?;
-            attrs.SetUINT32(&MF_READWRITE_ENABLE_HARDWARE_TRANSFORMS, 1)?;
+            attrs.SetUINT32(&MF_READWRITE_ENABLE_HARDWARE_TRANSFORMS, (w.min(h) >= HARDWARE_MIN_SIDE) as u32)?;
             attrs.SetGUID(&MF_TRANSCODE_CONTAINERTYPE, &MFTranscodeContainerType_MPEG4)?; // whatever the file is called (exports write .part first)
             let mgr = match device {
                 Some(d) => {

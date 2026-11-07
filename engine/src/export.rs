@@ -538,6 +538,26 @@ mod tests {
     }
 
     #[test]
+    fn a_tiny_area_records_and_exports() {
+        // some AMD drivers die inside the hardware H.264 encoder below 128 px a side: without the guard this run crashes
+        let m = crate::grab::monitors().into_iter().find(|m| m.left <= 0 && m.top <= 0 && m.right > 0 && m.bottom > 0).unwrap();
+        for (w, h) in [(64, 64), (640, 64), (64, 480)] {
+            let d = std::env::temp_dir().join(format!("pounce-tiny-{}-{w}x{h}", std::process::id())).to_string_lossy().into_owned();
+            {
+                let _g = crate::record::TEST_SERIAL.lock().unwrap_or_else(|e| e.into_inner());
+                crate::record::start(RECT { left: m.left + 8, top: m.top + 8, right: m.left + 8 + w, bottom: m.top + 8 + h }, 0, &d).expect("record");
+                std::thread::sleep(Duration::from_millis(500));
+                crate::record::stop().expect("stop");
+            }
+            let mp4 = format!("{d}/a.mp4");
+            export(&d, &mp4, Format::Mp4, 15, 960, &[]).expect("export");
+            let (ow, oh, _) = crate::record::probe_mp4(&mp4).unwrap();
+            let _ = std::fs::remove_dir_all(&d);
+            assert_eq!((ow, oh), (w as i64, h as i64));
+        }
+    }
+
+    #[test]
     fn export_to_unwritable_path_fails_cleanly() {
         let bad = "Z:\\pounce-missing-drive\\nowhere\\clip.gif";
         assert!(export(&take_dir(), bad, Format::Gif, 15, 960, &[]).is_err());

@@ -1,6 +1,7 @@
 //! The tray menu, drawn in egui in the C# DarkRenderer style: Surface background, hairline border and separators,
 //! Card for the hovered item (text turns white), a white tick on a soft green chip for checked items.
 use crate::geom::RectI;
+use crate::shell::KeyState;
 use crate::theme;
 use eframe::egui::{self, Color32, CornerRadius, Rect, Sense, Stroke, Ui, Vec2, WidgetInfo, pos2, vec2};
 
@@ -11,7 +12,7 @@ pub enum MenuPick { StopRecording, TogglePanel, CaptureRegion, CaptureIn3, Captu
 #[derive(Clone, Debug, Default)]
 pub struct MenuModel {
     /// One per shortcut: (label, combo, working).
-    pub status: Vec<(String, String, bool)>,
+    pub status: Vec<(String, String, KeyState)>,
     pub panel_on: bool,
     pub recording: bool,
     /// Shortcut text shown right of Capture region, Record GIF, Record video.
@@ -52,8 +53,8 @@ pub fn menu_size(m: &MenuModel) -> Vec2 {
 }
 
 /// The status line text (Program.cs ShowHotkeyState).
-pub fn status_text(label: &str, combo: &str, ok: bool) -> String {
-    format!("● {label}  {combo}") + if ok { "" } else { "  taken by another app (retrying)" }
+pub fn status_text(label: &str, combo: &str, state: KeyState) -> String {
+    format!("● {label}  {combo}") + match state { KeyState::Ready => "", KeyState::Taken => "  taken by another app (retrying)", KeyState::Off => "  off in dev builds" }
 }
 
 /// Where the menu opens: bottom-right corner at the cursor, kept inside that monitor's work area.
@@ -88,7 +89,7 @@ pub fn menu_ui(ui: &mut Ui, m: &MenuModel) -> Option<MenuPick> {
         y += ROW;
         let (text, color, action, key, checked) = match &row {
             Row::Item(t, a, k) => (t.to_string(), if *a == Some(MenuPick::StopRecording) { theme::RED } else { theme::INK }, *a, k.map(|k| m.keys[k].clone()), false),
-            Row::Status(s) => { let (l, c, ok) = &m.status[*s]; (status_text(l, c, *ok), if *ok { theme::GREEN } else { theme::YELLOW }, None, None, false) }
+            Row::Status(s) => { let (l, c, state) = &m.status[*s]; (status_text(l, c, *state), if *state == KeyState::Ready { theme::GREEN } else { theme::YELLOW }, None, None, false) }
             Row::Check => ("Show capture panel".to_string(), theme::INK, Some(MenuPick::TogglePanel), None, m.panel_on),
             Row::Sep => unreachable!(),
         };
@@ -120,7 +121,7 @@ mod tests {
 
     fn model(ok: bool) -> MenuModel {
         MenuModel {
-            status: vec![("Screenshot".into(), "Ctrl+Shift+S".into(), ok), ("Record GIF".into(), "Ctrl+Shift+G".into(), true), ("Record video".into(), "Ctrl+Shift+Alt+R".into(), true)],
+            status: vec![("Screenshot".into(), "Ctrl+Shift+S".into(), if ok { KeyState::Ready } else { KeyState::Taken }), ("Record GIF".into(), "Ctrl+Shift+G".into(), KeyState::Ready), ("Record video".into(), "Ctrl+Shift+Alt+R".into(), KeyState::Ready)],
             panel_on: true, recording: false, keys: ["Ctrl+Shift+S".into(), "Ctrl+Shift+G".into(), "Ctrl+Shift+Alt+R".into()],
         }
     }
@@ -143,8 +144,9 @@ mod tests {
 
     #[test]
     fn status_line_texts() {
-        assert_eq!(status_text("Screenshot", "Ctrl+Shift+S", true), "● Screenshot  Ctrl+Shift+S");
-        assert_eq!(status_text("Screenshot", "Ctrl+Shift+S", false), "● Screenshot  Ctrl+Shift+S  taken by another app (retrying)");
+        assert_eq!(status_text("Screenshot", "Ctrl+Shift+S", KeyState::Ready), "● Screenshot  Ctrl+Shift+S");
+        assert_eq!(status_text("Screenshot", "Ctrl+Shift+S", KeyState::Taken), "● Screenshot  Ctrl+Shift+S  taken by another app (retrying)");
+        assert_eq!(status_text("Screenshot", "Ctrl+Shift+S", KeyState::Off), "● Screenshot  Ctrl+Shift+S  off in dev builds");
         let m = model(false);
         let h = Harness::builder().with_size(menu_size(&m)).build_ui(|ui| { menu_ui(ui, &m); });
         h.get_by_label("● Screenshot  Ctrl+Shift+S  taken by another app (retrying)");

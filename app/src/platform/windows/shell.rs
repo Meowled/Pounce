@@ -40,8 +40,14 @@ static REGISTERED: [AtomicBool; 3] = [AtomicBool::new(false), AtomicBool::new(fa
 /// True while the snip overlay is up (the panel doesn't expand or tuck under a drag).
 pub static CAPTURING: AtomicBool = AtomicBool::new(false);
 
-/// Whether `a`'s shortcut is working right now (for the tray menu's status lines).
-pub fn registered(a: Action) -> bool { REGISTERED[hotkeys::id(a) as usize - 1].load(SeqCst) }
+static HOTKEYS_ON: AtomicBool = AtomicBool::new(true);
+
+/// How `a`'s shortcut stands right now (for the tray menu's status lines).
+pub fn key_state(a: Action) -> crate::shell::KeyState {
+    use crate::shell::KeyState;
+    if !HOTKEYS_ON.load(SeqCst) { return KeyState::Off; }
+    if REGISTERED[hotkeys::id(a) as usize - 1].load(SeqCst) { KeyState::Ready } else { KeyState::Taken }
+}
 
 /// Sends commands to the shell thread.
 #[derive(Clone)]
@@ -61,7 +67,7 @@ impl Shell {
         self.send(ShellCommand::Ping(n));
         let until = std::time::Instant::now() + std::time::Duration::from_secs(2);
         while PONG.load(SeqCst) < n && std::time::Instant::now() < until { std::thread::sleep(std::time::Duration::from_millis(1)); }
-        (PONG.load(SeqCst) >= n).then(|| Action::all().map(registered))
+        (PONG.load(SeqCst) >= n).then(|| Action::all().map(|a| key_state(a) != crate::shell::KeyState::Taken))
     }
 }
 
@@ -308,6 +314,7 @@ pub fn show_running() {
 
 /// Starts the shell thread. `hotkeys_on` is false for dev builds unless POUNCE_HOTKEYS=1.
 pub fn start(ctx: egui::Context, settings: PathBuf, tip: String, hotkeys_on: bool) -> (Shell, Receiver<ShellEvent>) {
+    HOTKEYS_ON.store(hotkeys_on, SeqCst);
     let (events, rx) = channel();
     let queue: Arc<Mutex<VecDeque<ShellCommand>>> = Default::default();
     let (hwnd_tx, hwnd_rx) = channel();

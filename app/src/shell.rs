@@ -5,6 +5,16 @@ use crate::image::Image;
 use std::path::PathBuf;
 use pounce_core::hotkey::Action;
 
+/// How a global shortcut stands right now.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum KeyState {
+    Ready,
+    /// Another app holds it; Pounce keeps trying.
+    Taken,
+    /// Dev builds leave shortcuts alone unless POUNCE_HOTKEYS is set.
+    Off,
+}
+
 #[derive(Debug)]
 pub enum SnipResult { Image(Image), Color(u32), Cancel }
 
@@ -46,8 +56,12 @@ pub enum ShellCommand {
 }
 
 /// Tray tooltip (Program.cs ShowHotkeyState), cut to the 63 characters a tray tooltip shows.
-pub fn tooltip(shot: &str, registered: bool) -> String {
-    let t = if registered { format!("Pounce · {shot}") } else { format!("Pounce · {shot} taken, click to capture") };
+pub fn tooltip(shot: &str, state: KeyState) -> String {
+    let t = match state {
+        KeyState::Ready => format!("Pounce · {shot}"),
+        KeyState::Taken => format!("Pounce · {shot} taken, click to capture"),
+        KeyState::Off => "Pounce · shortcuts off in dev builds, click to capture".to_string(),
+    };
     t.chars().take(63).collect()
 }
 
@@ -57,8 +71,9 @@ mod tests {
 
     #[test]
     fn tooltip_text() {
-        assert_eq!(tooltip("Ctrl+Shift+S", true), "Pounce · Ctrl+Shift+S");
-        assert_eq!(tooltip("Ctrl+Shift+S", false), "Pounce · Ctrl+Shift+S taken, click to capture");
-        assert_eq!(tooltip(&"X".repeat(70), true).chars().count(), 63);
+        assert_eq!(tooltip("Ctrl+Shift+S", KeyState::Ready), "Pounce · Ctrl+Shift+S");
+        assert_eq!(tooltip("Ctrl+Shift+S", KeyState::Taken), "Pounce · Ctrl+Shift+S taken, click to capture");
+        assert_eq!(tooltip("Ctrl+Shift+S", KeyState::Off), "Pounce · shortcuts off in dev builds, click to capture", "nothing else holds it");
+        assert_eq!(tooltip(&"X".repeat(70), KeyState::Ready).chars().count(), 63);
     }
 }
