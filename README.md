@@ -113,13 +113,14 @@ Takes less time than a cat deciding whether it wants to go outside.
 3. Pick your shortcuts:
    - **Start Menu:** on by default
    - **Desktop shortcut:** off by default
+   - **Start with Windows:** off by default
 
 To update, run a newer `Pounce.Setup.exe` and press **Update**. Call it the next of its nine lives. To uninstall, run it again and press **Uninstall**. Your captures and settings stay.
 
 > [!NOTE]
 > Releases aren't code-signed yet. If Windows SmartScreen says "Windows protected your PC", choose **More info → Run anyway**. Every release lists its SHA-256 so you can check the download.
 
-<p align="center"><img src="docs/images/setup.png" width="420" alt="Pounce Setup: shortcuts, Start Menu and desktop switches, Install"></p>
+<p align="center"><img src="docs/images/setup.png" width="420" alt="Pounce Setup: shortcuts, Start Menu, desktop and Start with Windows switches, Install"></p>
 
 ## Shortcuts
 
