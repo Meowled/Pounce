@@ -68,13 +68,17 @@ pub fn client_in_window(h: HWND) -> RectI {
     RectI { l, t, r: l + c.right, b: t + c.bottom }
 }
 
-/// Shows only `r` (drawing-area-relative physical pixels) of a window; the rest is neither drawn nor clicked (the panel
-/// uncovers itself this way: no resize, so nothing jitters).
-pub fn clip_to(h: HWND, r: RectI) {
-    use windows::Win32::Graphics::Gdi::{CreateRectRgn, SetWindowRgn};
+/// Shows only `r` (drawing-area-relative physical pixels) of a window, with rounded corners of `radius` physical
+/// pixels; the rest is neither drawn nor clicked. The panel uncovers itself this way (no resize, so nothing jitters),
+/// and the rounding makes its box read as a soft floating card rather than a hard rectangle. `radius` is clamped to
+/// half the shorter side (0 = square corners).
+pub fn clip_round(h: HWND, r: RectI, radius: i32) {
+    use windows::Win32::Graphics::Gdi::{CreateRoundRectRgn, SetWindowRgn};
     let c = client_in_window(h);
     let (l, t, rr, b) = ((r.l + c.l).max(c.l), (r.t + c.t).max(c.t), (r.r + c.l).min(c.r), (r.b + c.t).min(c.b));
-    unsafe { let rgn = CreateRectRgn(l, t, rr, b); let _ = SetWindowRgn(h, Some(rgn), true); }
+    let d = (radius * 2).clamp(0, (rr - l).min(b - t));
+    // right/bottom exclusive, matching the plain-rect region this replaces, so the panel keeps its exact size
+    unsafe { let rgn = CreateRoundRectRgn(l, t, rr, b, d, d); let _ = SetWindowRgn(h, Some(rgn), true); }
 }
 
 /// Shows only the circle inside `r` (drawing-area-relative physical pixels): the tucked paw without its box.

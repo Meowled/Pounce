@@ -156,6 +156,10 @@ Pounce is an indoor cat: it has no network code. It never uploads, phones home o
 
 Text recognition for Smart Redact and Copy Text uses Windows' built-in OCR, which runs entirely on your PC.
 
+Everything Pounce copies is marked so Windows won't sync it to your other devices, even with clipboard "Sync across
+your devices" turned on. It still shows in your local clipboard history (<kbd>Win</kbd> <kbd>V</kbd>), so after a
+Smart Redact, the unredacted copy is still there until you clear it.
+
 ## Building from source
 
 Easier than herding cats. You need Windows 10 2004+ or Windows 11 (x64).

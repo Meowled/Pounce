@@ -31,7 +31,7 @@ pub fn desktop() -> PathBuf {
 /// The folder whose shortcuts start with Windows (for this person).
 pub fn startup() -> PathBuf {
     known(&windows::Win32::UI::Shell::FOLDERID_Startup)
-        .unwrap_or_else(|| std::env::var_os("APPDATA").map(PathBuf::from).unwrap_or_default().join(r"MicrosoftWindowsStart MenuProgramsStartup"))
+        .unwrap_or_else(|| std::env::var_os("APPDATA").map(PathBuf::from).unwrap_or_default().join(r"Microsoft\Windows\Start Menu\Programs\Startup"))
 }
 
 /// A Pounce shortcut already in `folder` (the setup keeps the choice when updating).

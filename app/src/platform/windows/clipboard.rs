@@ -1,5 +1,6 @@
 //! Clipboard: an image goes on as a DIB plus a "PNG" stream so Office, Teams and browsers all paste it; text as
-//! Unicode. Another app often holds the clipboard for a moment, so opening it is retried 10 times, 50 ms apart.
+//! Unicode. Every copy is flagged so Windows never syncs it to the cloud clipboard. Another app often holds the
+//! clipboard for a moment, so opening it is retried 10 times, 50 ms apart.
 use crate::image::Image;
 use std::cell::Cell;
 use windows::Win32::Foundation::{GlobalFree, HANDLE, HGLOBAL, HWND};
@@ -56,7 +57,17 @@ fn global(bytes: &[u8]) -> Option<HGLOBAL> {
     }
 }
 
-/// Opens (with retry), empties, puts every (format, bytes) on, closes. The system owns memory it accepted.
+/// Windows' "don't sync this" flag: a DWORD 0 in the registered `CanUploadToCloudClipboard` format. With "Sync across
+/// your devices" on, Windows would otherwise upload every capture and every Copy Text to the person's other devices,
+/// which breaks "stays on your PC". Pasting, Win+V history and "Edit copied" are unaffected. None if Windows won't
+/// register the format.
+fn no_cloud_upload() -> Option<(u32, Vec<u8>)> {
+    let format = unsafe { RegisterClipboardFormatW(w!("CanUploadToCloudClipboard")) };
+    (format != 0).then(|| (format, 0u32.to_le_bytes().to_vec()))
+}
+
+/// Opens (with retry), empties, puts every (format, bytes) on, closes. The system owns memory it accepted. Every copy
+/// also carries the no-cloud-upload flag.
 fn put(items: &[(u32, Vec<u8>)]) -> bool {
     let h = owner();
     if !with_retry(|| unsafe { OpenClipboard(Some(h)) }.is_ok()) { return false; }
@@ -65,6 +76,9 @@ fn put(items: &[(u32, Vec<u8>)]) -> bool {
         let Some(g) = global(bytes) else { ok = false; continue };
         if unsafe { SetClipboardData(*format, Some(HANDLE(g.0))) }.is_err() { unsafe { let _ = GlobalFree(Some(g)); } ok = false; }
     }
+    // best effort: a copy that can't carry the flag still copies
+    if let Some((format, bytes)) = no_cloud_upload() && let Some(g) = global(&bytes)
+        && unsafe { SetClipboardData(format, Some(HANDLE(g.0))) }.is_err() { unsafe { let _ = GlobalFree(Some(g)); } }
     unsafe { let _ = CloseClipboard(); }
     ok
 }
@@ -163,6 +177,13 @@ mod tests {
     }
 
     #[test]
+    fn copies_say_no_cloud_upload() {
+        let (format, bytes) = no_cloud_upload().expect("Windows registers the format");
+        assert!(format >= 0xC000, "a registered format, not a standard one: {format:#x}");
+        assert_eq!(bytes, [0, 0, 0, 0], "a DWORD 0 means don't sync to other devices");
+    }
+
+    #[test]
     fn dib_is_bottom_up() {
         let img = test_image(2, 2); // pixel (x, y) = [x, y, 200, 255]
         let d = to_dib(&img);
@@ -200,6 +221,7 @@ mod tests {
         unsafe {
             let png = RegisterClipboardFormatW(w!("PNG"));
             assert!(IsClipboardFormatAvailable(CF_DIB).is_ok() && IsClipboardFormatAvailable(png).is_ok());
+            assert!(IsClipboardFormatAvailable(no_cloud_upload().unwrap().0).is_ok(), "flagged: never synced to the cloud clipboard");
             assert!(OpenClipboard(None).is_ok());
             assert!(GetClipboardData(CF_DIB).is_ok());
             let _ = CloseClipboard();

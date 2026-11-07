@@ -10,6 +10,7 @@ pub const CANVAS: Color32 = hex(0x07080a);
 pub const SURFACE: Color32 = hex(0x0d0d0d);
 pub const CARD: Color32 = hex(0x121212);
 pub const HAIRLINE: Color32 = hex(0x242728);
+pub const PANEL_EDGE: Color32 = hex(0x33373b); // the capture panel's rounded border: a touch brighter than a hairline, so the box reads as a card
 pub const INK: Color32 = hex(0xf4f4f6);
 pub const BODY: Color32 = hex(0xcdcdcd);
 pub const MUTE: Color32 = hex(0x9c9c9d);
