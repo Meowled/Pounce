@@ -12,7 +12,7 @@ name = "pounce_core"
 [dependencies]
 png = "=0.18.1"
 regex = "=1.13.1"
-serde_json = "=1.0.154"
+serde_json = "=1.0.157"
 
 [lints.clippy]
 # judgment calls kept on purpose: Win32 and draw calls take many plain arguments; index loops over channels read clearer
